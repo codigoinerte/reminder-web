@@ -1,0 +1,174 @@
+/**
+ * Cliente HTTP hacia el backend (mismo contrato que usa la app móvil).
+ * La web nunca habla con Evolution: todo pasa por el backend.
+ */
+import { API_BASE_URL } from '@/config'
+import type {
+  ConnectionState,
+  Schedule,
+  ScheduleInput,
+  WhatsAppStatus,
+} from './types'
+
+let authToken: string | null = null
+export function setAuthToken(token: string | null) {
+  authToken = token
+}
+
+// Se dispara cuando una petición AUTENTICADA recibe 401 (JWT de 7 días vencido).
+let onUnauthorized: (() => void) | null = null
+export function setUnauthorizedHandler(fn: (() => void) | null) {
+  onUnauthorized = fn
+}
+
+/** Error con el status HTTP para que la UI distinga 401/404/etc. */
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+const REQUEST_TIMEOUT_MS = 12000
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const headers: Record<string, string> = {
+    ...((options.headers as Record<string, string>) ?? {}),
+  }
+  // Solo declaramos JSON si hay body: un body vacío con Content-Type JSON
+  // hace que el backend responda 400 (entity.parse.failed).
+  if (options.body != null) headers['Content-Type'] = 'application/json'
+  const wasAuthenticated = !!authToken
+  if (authToken) headers.Authorization = `Bearer ${authToken}`
+
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  let res: Response
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers,
+      signal: controller.signal,
+    })
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') {
+      throw new ApiError(0, 'Tiempo de espera agotado. Revisa tu conexión.')
+    }
+    throw new ApiError(0, 'No se pudo conectar con el servidor.')
+  } finally {
+    clearTimeout(timeout)
+  }
+
+  const text = await res.text()
+  const body: unknown = text ? safeJson(text) : undefined
+  if (!res.ok) {
+    if (res.status === 401 && wasAuthenticated) onUnauthorized?.()
+    const msg =
+      body && typeof body === 'object' && 'error' in body
+        ? String((body as { error: unknown }).error)
+        : `HTTP ${res.status}`
+    throw new ApiError(res.status, msg)
+  }
+  return body as T
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return text
+  }
+}
+
+// ---- Auth ----
+
+export type PairingResult = {
+  pairingCode: string | null
+  state: ConnectionState
+}
+
+export const authConnect = (number: string) =>
+  request<PairingResult>('/auth/connect', {
+    method: 'POST',
+    body: JSON.stringify({ number }),
+  })
+
+/** Cancela una vinculación en curso (borra la instancia temporal). */
+export const authCancel = (number: string) =>
+  request<{ ok: boolean }>('/auth/cancel', {
+    method: 'POST',
+    body: JSON.stringify({ number }),
+  })
+
+export const authState = (number: string) =>
+  request<{ state: ConnectionState; registered: boolean }>(
+    `/auth/state?number=${encodeURIComponent(number)}`,
+  )
+
+export const authRegister = (number: string, password: string) =>
+  request<{ token: string; phone: string }>('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ number, password }),
+  })
+
+export const authLogin = (number: string, password: string) =>
+  request<{ token: string; phone: string }>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ number, password }),
+  })
+
+// ---- Schedules ----
+
+export const listSchedules = () => request<Schedule[]>('/schedules')
+
+export const createSchedule = (input: ScheduleInput) =>
+  request<Schedule>('/schedules', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+
+export const updateSchedule = (id: string, input: ScheduleInput) =>
+  request<Schedule>(`/schedules/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  })
+
+export const deleteSchedule = (id: string) =>
+  request<void>(`/schedules/${id}`, { method: 'DELETE' })
+
+export const toggleSchedule = (id: string, enabled: boolean) =>
+  request<Schedule>(`/schedules/${id}/enabled`, {
+    method: 'PATCH',
+    body: JSON.stringify({ enabled }),
+  })
+
+// ---- WhatsApp ----
+
+export const getWhatsAppStatus = () =>
+  request<WhatsAppStatus>('/whatsapp/status')
+
+export type WhatsAppContact = { number: string; name: string }
+
+/** Contactos de la instancia de WhatsApp. [] si no está conectado. */
+export async function getWhatsAppContacts(): Promise<WhatsAppContact[]> {
+  try {
+    const res = await request<{ contacts: WhatsAppContact[] }>(
+      '/whatsapp/contacts',
+    )
+    return res.contacts ?? []
+  } catch (e) {
+    // 409 = WhatsApp no conectado: lo tratamos como lista vacía.
+    if (e instanceof ApiError && e.status === 409) return []
+    throw e
+  }
+}
+
+export const reconnectWhatsApp = () =>
+  request<PairingResult>('/whatsapp/reconnect', { method: 'POST' })
+
+export const logoutWhatsApp = () =>
+  request<void>('/whatsapp/logout', { method: 'DELETE' })
+
+export const deleteAccount = () =>
+  request<void>('/whatsapp/account', { method: 'DELETE' })

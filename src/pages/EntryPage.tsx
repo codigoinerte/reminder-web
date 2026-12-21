@@ -1,0 +1,447 @@
+import {
+  ArrowLeftIcon,
+  BellRingIcon,
+  CheckIcon,
+  CopyIcon,
+  Loader2Icon,
+} from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { useAuth } from '@/auth/AuthContext'
+import { ThemeToggle } from '@/components/ThemeToggle'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import * as api from '@/lib/api'
+import { cn } from '@/lib/utils'
+import { useConnection } from '@/whatsapp/ConnectionContext'
+
+/**
+ * Flujo lineal de 3 pasos (igual que la app móvil):
+ *   1. número  -> consulta /auth/state (¿ya tiene cuenta?)
+ *   2. contraseña -> login, o crear contraseña si es nuevo
+ *   3. vincular WhatsApp -> el pairing code SOLO se genera al pulsar
+ *      "Generar código", para que no caduque mientras lees las instrucciones.
+ *
+ *  mode 'entry'     : sin sesión, empieza en el paso 1.
+ *  mode 'reconnect' : con sesión pero WhatsApp desconectado, va directo al paso 3.
+ */
+type Phase = 'number' | 'password' | 'setPassword' | 'pairing'
+
+const MIN_PASSWORD = 8 // el backend rechaza menos de 8 al registrar
+
+const COPY: Record<Phase, { title: string; subtitle: string }> = {
+  number: {
+    title: 'Bienvenido',
+    subtitle: 'Ingresa tu número de WhatsApp para empezar o iniciar sesión.',
+  },
+  password: {
+    title: 'Iniciar sesión',
+    subtitle: 'Este número ya tiene cuenta. Ingresa tu contraseña.',
+  },
+  setPassword: {
+    title: 'Crea tu contraseña',
+    subtitle: 'La usarás para iniciar sesión. Mínimo 8 caracteres.',
+  },
+  pairing: {
+    title: 'Vincula tu WhatsApp',
+    subtitle: 'Genera el código cuando tengas WhatsApp listo en tu teléfono.',
+  },
+}
+
+export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
+  const { login, register, signOut, phone: sessionPhone } = useAuth()
+  const { refresh: refreshConn } = useConnection()
+
+  const [phase, setPhase] = useState<Phase>(mode === 'reconnect' ? 'pairing' : 'number')
+  const [number, setNumber] = useState(mode === 'reconnect' ? (sessionPhone ?? '') : '')
+  const [password, setPassword] = useState('')
+  const [password2, setPassword2] = useState('')
+  const [pairingCode, setPairingCode] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [generating, setGenerating] = useState(false)
+  const [canceling, setCanceling] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  // Cómo terminar cuando WhatsApp llegue a 'open': crear la cuenta o solo entrar.
+  const finish = useRef<'register' | 'enter'>(mode === 'reconnect' ? 'enter' : 'register')
+  const poll = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  const stopPoll = () => {
+    if (poll.current) clearInterval(poll.current)
+    poll.current = null
+  }
+  useEffect(() => stopPoll, [])
+
+  const message = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback)
+
+  // ---- Paso 1 ----
+  const onSubmitNumber = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const digits = number.replace(/\D/g, '')
+    if (digits.length !== 9 && digits.length < 10) {
+      setError('Ingresa tu número (9 dígitos) o con código de país.')
+      return
+    }
+    setError(null)
+    setLoading(true)
+    try {
+      const st = await api.authState(number)
+      finish.current = st.registered ? 'enter' : 'register'
+      setPhase(st.registered ? 'password' : 'setPassword')
+    } catch (err) {
+      setError(message(err, 'No se pudo conectar con el servidor.'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // ---- Paso 2: login ----
+  const onLogin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!password) {
+      setError('Ingresa tu contraseña.')
+      return
+    }
+    setError(null)
+    setLoading(true)
+    try {
+      await login(number, password)
+      await refreshConn()
+    } catch (err) {
+      setError(message(err, 'No se pudo iniciar sesión.'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // ---- Paso 2: crear contraseña (se registra al terminar de vincular) ----
+  const onSetPassword = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (password.length < MIN_PASSWORD) {
+      setError(`La contraseña debe tener al menos ${MIN_PASSWORD} caracteres.`)
+      return
+    }
+    if (password !== password2) {
+      setError('Las contraseñas no coinciden.')
+      return
+    }
+    setError(null)
+    finish.current = 'register'
+    setPairingCode(null)
+    setPhase('pairing')
+  }
+
+  // ---- Paso 3 ----
+  const completeOpen = async () => {
+    if (finish.current === 'register') await register(number, password)
+    else await refreshConn()
+  }
+
+  const pollUntilOpen = () => {
+    stopPoll()
+    poll.current = setInterval(async () => {
+      try {
+        const open =
+          finish.current === 'enter'
+            ? (await api.getWhatsAppStatus()).state === 'open'
+            : (await api.authState(number)).state === 'open'
+        if (open) {
+          stopPoll()
+          await completeOpen()
+        }
+      } catch {
+        /* reintenta en el siguiente tick */
+      }
+    }, 3000)
+  }
+
+  const onGenerateCode = async () => {
+    setError(null)
+    setCopied(false)
+    setGenerating(true)
+    try {
+      const res =
+        finish.current === 'enter'
+          ? await api.reconnectWhatsApp()
+          : await api.authConnect(number)
+      if (res.state === 'open') {
+        await completeOpen()
+        return
+      }
+      setPairingCode(res.pairingCode)
+      pollUntilOpen()
+    } catch (err) {
+      setError(message(err, 'No se pudo generar el código.'))
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  const onCancelPairing = async () => {
+    stopPoll()
+    setError(null)
+    setCanceling(true)
+    setPairingCode(null)
+    try {
+      await api.authCancel(number)
+    } catch {
+      /* si falla el borrado remoto no bloqueamos al usuario */
+    } finally {
+      setCanceling(false)
+    }
+  }
+
+  const goBack = async () => {
+    if (phase === 'pairing') {
+      if (pairingCode || generating) await onCancelPairing()
+      setError(null)
+      setPhase(finish.current === 'register' ? 'setPassword' : 'password')
+      return
+    }
+    stopPoll()
+    setPassword('')
+    setPassword2('')
+    setPairingCode(null)
+    setError(null)
+    setPhase('number')
+  }
+
+  const onCopy = async () => {
+    if (!pairingCode) return
+    try {
+      await navigator.clipboard.writeText(pairingCode.replace(/[\s-]/g, ''))
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setError('No se pudo copiar. Selecciona el código y cópialo manualmente.')
+    }
+  }
+
+  const canGoBack = phase !== 'number' && !(mode === 'reconnect' && phase === 'pairing')
+  const step = phase === 'number' ? 1 : phase === 'pairing' ? 3 : 2
+  const copy = COPY[phase]
+  const errorEl = error && (
+    <p role="alert" className="text-center text-sm text-destructive">
+      {error}
+    </p>
+  )
+
+  return (
+    <div className="relative grid min-h-dvh place-items-center p-4">
+      <ThemeToggle className="absolute top-4 right-4 flex-row" />
+
+      <main className="w-full max-w-md rounded-[2rem] bg-panel p-8 ring-1 ring-border">
+        <div className="mb-6 flex min-h-8 items-center justify-between">
+          {canGoBack ? (
+            <Button variant="ghost" className="-ml-2 rounded-full" onClick={goBack}>
+              <ArrowLeftIcon /> Atrás
+            </Button>
+          ) : (
+            <span />
+          )}
+          {mode === 'reconnect' && (
+            <Button variant="ghost" className="rounded-full" onClick={signOut}>
+              Cerrar sesión
+            </Button>
+          )}
+        </div>
+
+        <div className="mb-8 flex flex-col items-center text-center">
+          <div className="mb-5 grid size-16 place-items-center rounded-full bg-primary text-primary-foreground">
+            <BellRingIcon className="size-7" />
+          </div>
+          <div className="mb-4 flex gap-2" aria-label={`Paso ${step} de 3`} role="img">
+            {[1, 2, 3].map((n) => (
+              <span
+                key={n}
+                className={cn(
+                  'h-2 rounded-full transition-all',
+                  n === step ? 'w-6 bg-primary' : n < step ? 'w-2 bg-primary' : 'w-2 bg-border',
+                )}
+              />
+            ))}
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {mode === 'reconnect' && phase === 'pairing' ? 'Reconecta tu WhatsApp' : copy.title}
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {mode === 'reconnect' && phase === 'pairing'
+              ? 'Tu WhatsApp se desconectó. Vincúlalo de nuevo cuando estés listo.'
+              : copy.subtitle}
+          </p>
+        </div>
+
+        {phase === 'number' && (
+          <form onSubmit={onSubmitNumber} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="number">Tu número de WhatsApp</Label>
+              <Input
+                id="number"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                autoFocus
+                value={number}
+                onChange={(e) => setNumber(e.target.value)}
+                placeholder="999 999 999"
+                className="h-11 bg-card"
+              />
+              <p className="text-xs text-muted-foreground">
+                Solo los 9 dígitos (Perú +51) o el número completo con código de país.
+              </p>
+            </div>
+            {errorEl}
+            <SubmitButton loading={loading}>Continuar</SubmitButton>
+          </form>
+        )}
+
+        {phase === 'password' && (
+          <form onSubmit={onLogin} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="password">Contraseña de {number}</Label>
+              <Input
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                autoFocus
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="h-11 bg-card"
+              />
+            </div>
+            {errorEl}
+            <SubmitButton loading={loading}>Continuar</SubmitButton>
+          </form>
+        )}
+
+        {phase === 'setPassword' && (
+          <form onSubmit={onSetPassword} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="new-password">Contraseña</Label>
+              <Input
+                id="new-password"
+                type="password"
+                autoComplete="new-password"
+                autoFocus
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={`Mínimo ${MIN_PASSWORD} caracteres`}
+                className="h-11 bg-card"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="new-password2">Repite la contraseña</Label>
+              <Input
+                id="new-password2"
+                type="password"
+                autoComplete="new-password"
+                value={password2}
+                onChange={(e) => setPassword2(e.target.value)}
+                className="h-11 bg-card"
+              />
+            </div>
+            {errorEl}
+            <SubmitButton>Continuar</SubmitButton>
+          </form>
+        )}
+
+        {phase === 'pairing' && (
+          <div className="space-y-5">
+            <ol className="space-y-3 rounded-2xl bg-card p-4 ring-1 ring-border">
+              {[
+                'Abre WhatsApp en tu teléfono.',
+                'Ve a Ajustes → Dispositivos vinculados.',
+                'Toca Vincular un dispositivo → Vincular con número.',
+                'Genera el código aquí abajo e ingrésalo.',
+              ].map((t, i) => (
+                <li key={t} className="flex items-center gap-3 text-sm">
+                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+                    {i + 1}
+                  </span>
+                  {t}
+                </li>
+              ))}
+            </ol>
+
+            {!pairingCode ? (
+              <>
+                {errorEl}
+                <Button
+                  className="h-11 w-full rounded-full"
+                  onClick={onGenerateCode}
+                  disabled={generating}
+                >
+                  {generating && <Loader2Icon className="animate-spin" />}
+                  Generar código
+                </Button>
+                <p className="text-center text-xs text-muted-foreground">
+                  Ten WhatsApp listo en «Vincular con número» antes de generarlo: el código caduca en
+                  pocos segundos.
+                </p>
+              </>
+            ) : (
+              <>
+                <div className="rounded-2xl bg-accent/40 p-5 text-center ring-1 ring-accent">
+                  <p className="text-xs tracking-wider text-muted-foreground uppercase">
+                    Tu código de vinculación
+                  </p>
+                  <p className="mt-2 font-mono text-4xl font-bold tracking-[0.3em] select-all">
+                    {pairingCode}
+                  </p>
+                  <Button
+                    variant="outline"
+                    className="mt-4 rounded-full bg-card"
+                    onClick={onCopy}
+                  >
+                    {copied ? <CheckIcon /> : <CopyIcon />}
+                    {copied ? '¡Copiado!' : 'Copiar código'}
+                  </Button>
+                </div>
+                <p
+                  className="flex items-center justify-center gap-2 text-sm text-muted-foreground"
+                  role="status"
+                >
+                  <Loader2Icon className="size-4 animate-spin" /> Esperando vinculación…
+                </p>
+                {errorEl}
+                <div className="grid gap-2">
+                  <Button
+                    variant="secondary"
+                    className="h-10 rounded-full"
+                    onClick={onGenerateCode}
+                    disabled={generating}
+                  >
+                    Generar otro código
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="h-10 rounded-full"
+                    onClick={onCancelPairing}
+                    disabled={canceling}
+                  >
+                    Cancelar
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </main>
+    </div>
+  )
+}
+
+function SubmitButton({
+  loading,
+  children,
+}: {
+  loading?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <Button type="submit" className="h-11 w-full rounded-full" disabled={loading}>
+      {loading && <Loader2Icon className="animate-spin" />}
+      {children}
+    </Button>
+  )
+}

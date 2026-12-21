@@ -1,0 +1,183 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeSchedule, NOW } from '@/test/factories'
+import {
+  buildInput,
+  decorate,
+  describeNext,
+  emptyForm,
+  filterByTab,
+  nextOccurrence,
+  STATUS_META,
+  validTime,
+  type ScheduleForm,
+} from './schedule'
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
+})
+afterEach(() => vi.useRealTimers())
+
+describe('nextOccurrence', () => {
+  it('devuelve la hora de hoy si un recordatorio "una vez" aún no pasa', () => {
+    const s = makeSchedule({
+      repeatType: 'once',
+      times: [{ id: 't', sortOrder: 0, hour: 23, minute: 30, message: null }],
+    })
+    expect(nextOccurrence(s, NOW)?.toISOString()).toBe('2026-12-21T23:30:00.000Z')
+  })
+
+  it('devuelve null si un recordatorio "una vez" ya pasó', () => {
+    const s = makeSchedule({
+      repeatType: 'once',
+      times: [{ id: 't', sortOrder: 0, hour: 10, minute: 0, message: null }],
+    })
+    expect(nextOccurrence(s, NOW)).toBeNull()
+  })
+
+  it('en uno diario pasa al día siguiente cuando la hora de hoy ya pasó', () => {
+    const s = makeSchedule({
+      times: [{ id: 't', sortOrder: 0, hour: 10, minute: 0, message: null }],
+    })
+    expect(nextOccurrence(s, NOW)?.toISOString()).toBe('2026-12-22T10:00:00.000Z')
+  })
+
+  it('en uno semanal espera al mismo día de la semana del ancla', () => {
+    // 2026-12-21 es lunes: la hora de hoy (10:00 UTC) ya pasó, el siguiente lunes es el 28.
+    const s = makeSchedule({
+      repeatType: 'weekly',
+      times: [{ id: 't', sortOrder: 0, hour: 10, minute: 0, message: null }],
+    })
+    expect(nextOccurrence(s, NOW)?.toISOString()).toBe('2026-12-28T10:00:00.000Z')
+  })
+
+  it('con varias horas elige la más cercana', () => {
+    const s = makeSchedule({
+      times: [
+        { id: 'a', sortOrder: 0, hour: 22, minute: 0, message: null },
+        { id: 'b', sortOrder: 1, hour: 16, minute: 0, message: null },
+      ],
+    })
+    expect(nextOccurrence(s, NOW)?.toISOString()).toBe('2026-12-21T16:00:00.000Z')
+  })
+})
+
+describe('filtros por pestaña', () => {
+  const daily = makeSchedule({ id: 'daily', contactName: 'Diario' })
+  const paused = makeSchedule({ id: 'paused', enabled: false, status: 'disabled' })
+  const pastOnce = makeSchedule({
+    id: 'past',
+    repeatType: 'once',
+    times: [{ id: 't', sortOrder: 0, hour: 10, minute: 0, message: null }],
+  })
+  const futureOnce = makeSchedule({
+    id: 'future',
+    repeatType: 'once',
+    scheduleDate: '2026-12-25T00:00:00Z',
+    times: [{ id: 't', sortOrder: 0, hour: 10, minute: 0, message: null }],
+  })
+  const items = decorate([daily, paused, pastOnce, futureOnce], NOW)
+  const ids = (tab: Parameters<typeof filterByTab>[1]) =>
+    filterByTab(items, tab).map((i) => i.schedule.id)
+
+  it('"Todos" incluye todo', () => {
+    expect(ids('all')).toHaveLength(4)
+  })
+
+  it('"Pausados" solo trae los desactivados', () => {
+    expect(ids('paused')).toEqual(['paused'])
+  })
+
+  it('"Próximos" excluye pausados y los que ya no tienen próximo envío', () => {
+    expect(ids('upcoming')).toEqual(['daily', 'future'])
+  })
+
+  it('"Hoy" trae los que tienen un envío en el día local (incluso si ya pasó)', () => {
+    expect(ids('today').sort()).toEqual(['daily', 'past', 'paused'])
+  })
+})
+
+describe('describeNext', () => {
+  it('muestra un guion si no hay próximo envío', () => {
+    expect(describeNext(null)).toBe('—')
+  })
+
+  it('antepone "Hoy" o "Mañana" según el día local', () => {
+    expect(describeNext(new Date('2026-12-21T23:30:00Z'))).toMatch(/^Hoy · 06:30 PM$/)
+    expect(describeNext(new Date('2026-12-22T15:00:00Z'))).toMatch(/^Mañana · 10:00 AM$/)
+  })
+})
+
+describe('buildInput', () => {
+  const valid = (over: Partial<ScheduleForm> = {}): ScheduleForm => {
+    const f = emptyForm()
+    return {
+      ...f,
+      title: '  Tomar medicina ',
+      message: ' Hola ',
+      contactName: 'Mamá',
+      contactNumber: '51999111222',
+      repeatType: 'daily',
+      date: new Date(2026, 11, 22),
+      times: [{ id: 'x', time: '10:00', message: '' }],
+      ...over,
+    }
+  }
+
+  it('exige título, mensaje, destinatario y al menos una hora', () => {
+    expect(buildInput(valid({ title: ' ' }))).toEqual({ error: 'El título es obligatorio.' })
+    expect(buildInput(valid({ message: '' }))).toEqual({ error: 'El mensaje es obligatorio.' })
+    expect(buildInput(valid({ contactNumber: '' }))).toEqual({ error: 'Elige un destinatario.' })
+    expect(buildInput(valid({ times: [] }))).toEqual({ error: 'Añade al menos una hora.' })
+  })
+
+  it('rechaza horas con formato inválido', () => {
+    expect(buildInput(valid({ times: [{ id: 'x', time: '25:00', message: '' }] }))).toEqual({
+      error: 'Revisa las horas: alguna no es válida.',
+    })
+  })
+
+  it('en "personalizado" exige al menos un día de la semana', () => {
+    expect(buildInput(valid({ repeatType: 'custom', weekDays: [] }))).toEqual({
+      error: 'Elige al menos un día de la semana.',
+    })
+  })
+
+  it('rechaza un "una vez" con todas las horas en el pasado', () => {
+    const r = buildInput(valid({ repeatType: 'once', date: new Date(2026, 11, 20) }))
+    expect('error' in r && r.error).toMatch(/ya pasaron/)
+  })
+
+  it('convierte la hora local (Lima, UTC-5) a UTC y recorta los textos', () => {
+    const r = buildInput(valid())
+    if (!('input' in r)) throw new Error('se esperaba un payload')
+    expect(r.input.title).toBe('Tomar medicina')
+    expect(r.input.message).toBe('Hola')
+    expect(r.input.times).toEqual([{ hour: 15, minute: 0, message: null }])
+    expect(r.input.scheduleDate).toBe('2026-12-22T15:00:00.000Z')
+  })
+
+  it('no manda variantes de mensaje en un recordatorio "una vez"', () => {
+    const r = buildInput(valid({ repeatType: 'once', variants: ['otro'], date: new Date(2026, 11, 22) }))
+    if (!('input' in r)) throw new Error('se esperaba un payload')
+    expect(r.input.messageVariants).toEqual([])
+  })
+})
+
+describe('utilidades', () => {
+  it('validTime acepta HH:mm y rechaza el resto', () => {
+    expect(validTime('09:05')).toBe(true)
+    expect(validTime('23:59')).toBe(true)
+    expect(validTime('24:00')).toBe(false)
+    expect(validTime('9:05')).toBe(false)
+  })
+
+  it('STATUS_META tiene las etiquetas en español', () => {
+    expect(Object.values(STATUS_META).map((m) => m.label)).toEqual([
+      'Programado',
+      'Enviado',
+      'Falló',
+      'Pausado',
+    ])
+  })
+})
