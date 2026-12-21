@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeSchedule, NOW } from '@/test/factories'
+import { LIMITS } from './limits'
 import {
   buildInput,
   decorate,
@@ -155,6 +156,23 @@ describe('buildInput', () => {
     expect(r.input.message).toBe('Hola')
     expect(r.input.times).toEqual([{ hour: 15, minute: 0, message: null }])
     expect(r.input.scheduleDate).toBe('2026-12-22T15:00:00.000Z')
+  })
+
+  it('aplica los límites de largo y cantidad', () => {
+    const err = (r: ReturnType<typeof buildInput>) => ('error' in r ? r.error : '')
+    expect(err(buildInput(valid({ title: 'a'.repeat(LIMITS.title + 1) })))).toMatch(/título admite/)
+    expect(err(buildInput(valid({ message: 'a'.repeat(LIMITS.message + 1) })))).toMatch(/mensaje admite/)
+    expect(err(buildInput(valid({ variants: ['b'.repeat(LIMITS.message + 1)] })))).toMatch(/mensaje admite/)
+    const many = Array.from({ length: LIMITS.times + 1 }, (_, i) => ({ id: `t${i}`, time: '10:00', message: '' }))
+    expect(err(buildInput(valid({ times: many })))).toMatch(/Máximo 10 horas/)
+    const variants = Array.from({ length: LIMITS.variants + 1 }, (_, i) => `v${i}`)
+    expect(err(buildInput(valid({ variants })))).toMatch(/Máximo 10 variantes/)
+  })
+
+  it('un texto con sintaxis SQL se trata como texto normal', () => {
+    const r = buildInput(valid({ title: "'; DROP TABLE schedules;--" }))
+    if (!('input' in r)) throw new Error('se esperaba un payload')
+    expect(r.input.title).toBe("'; DROP TABLE schedules;--")
   })
 
   it('no manda variantes de mensaje en un recordatorio "una vez"', () => {

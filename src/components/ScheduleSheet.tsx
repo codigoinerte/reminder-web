@@ -34,6 +34,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { formatLongDate, formatPhone, initials, WEEKDAY_INITIAL, WEEKDAY_LONG } from '@/lib/format'
+import { LIMITS } from '@/lib/limits'
 import { useDeleteSchedule, useSaveSchedule } from '@/lib/queries'
 import {
   buildInput,
@@ -120,6 +121,7 @@ function ScheduleFormView({ schedule, onDone }: { schedule: Schedule | null; onD
               value={form.title}
               onChange={(e) => patch({ title: e.target.value })}
               placeholder="Recordar medicina"
+              maxLength={LIMITS.title}
               className="h-10 bg-card"
               autoFocus
             />
@@ -131,6 +133,7 @@ function ScheduleFormView({ schedule, onDone }: { schedule: Schedule | null; onD
               value={form.message}
               onChange={(e) => patch({ message: e.target.value })}
               placeholder="Hola, recuerda tomar tu medicina."
+              maxLength={LIMITS.message}
               className="min-h-24 bg-card"
             />
           </Field>
@@ -251,6 +254,7 @@ function ScheduleFormView({ schedule, onDone }: { schedule: Schedule | null; onD
                         ),
                       })
                     }
+                    maxLength={LIMITS.message}
                     className="min-h-16 bg-card"
                   />
                 )}
@@ -260,6 +264,7 @@ function ScheduleFormView({ schedule, onDone }: { schedule: Schedule | null; onD
               type="button"
               variant="outline"
               className="h-10 w-full border-dashed bg-transparent"
+              disabled={form.times.length >= LIMITS.times}
               onClick={() => {
                 const last = form.times[form.times.length - 1]?.time ?? '09:00'
                 const [h, m] = last.split(':').map(Number)
@@ -336,6 +341,7 @@ function ScheduleFormView({ schedule, onDone }: { schedule: Schedule | null; onD
                     onChange={(e) =>
                       patch({ variants: form.variants.map((x, idx) => (idx === i ? e.target.value : x)) })
                     }
+                    maxLength={LIMITS.message}
                     className="min-h-12 bg-card"
                   />
                   <Button
@@ -353,6 +359,7 @@ function ScheduleFormView({ schedule, onDone }: { schedule: Schedule | null; onD
                 type="button"
                 variant="outline"
                 className="h-10 w-full border-dashed bg-transparent"
+                disabled={form.variants.length >= LIMITS.variants}
                 onClick={() => patch({ variants: [...form.variants, ''] })}
               >
                 <PlusIcon /> Añadir variante

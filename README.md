@@ -81,6 +81,8 @@ código que prueban (`*.test.ts` y `*.test.tsx`):
 - `src/pages/SchedulesPage.test.tsx`: listado, filtros, estados vacío y de error,
   pausar y abrir el formulario.
 - `src/components/layout/AppShell.test.tsx`: navegación móvil y menú del usuario.
+- `src/pages/EntryPage.test.tsx`: límites de los campos y bloqueo temporal tras un 429.
+- `src/lib/api.test.ts` y `src/lib/retry.test.ts`: lectura de `Retry-After` en los errores de la API.
 
 Las pruebas fijan la zona horaria a `America/Lima` (en `vitest.config.ts`), porque
 la lógica de fechas depende de ella. jsdom no aplica los *breakpoints* de
@@ -100,6 +102,27 @@ src/
 ├── lib/           cliente de la API, tipos, lógica de recordatorios, formatos
 └── test/          configuración y datos de ejemplo para las pruebas
 ```
+
+## Seguridad
+
+La protección real (validación, consultas parametrizadas, límite de intentos) vive en
+el backend; la web añade estas capas:
+
+- **Límites de entrada** (`src/lib/limits.ts`): largo máximo de título, mensaje y
+  contraseña (72, el tope de bcrypt), y cantidad de horas y variantes. Se aplican
+  con `maxLength` y en `buildInput`. Son una ayuda al usuario: **el backend debe
+  imponer los mismos valores**.
+- **Demasiados intentos (429)**: la pantalla de acceso bloquea el botón y muestra
+  cuánto esperar. Lee la cabecera `Retry-After`; si el navegador no puede leerla
+  (CORS), asume 1 minuto. Para que sea legible entre orígenes, el backend debe
+  exponerla con `Access-Control-Expose-Headers: Retry-After`.
+- **Cabeceras de seguridad**: `vercel.json` define una Content-Security-Policy
+  estricta (`script-src 'self'`, sin `unsafe-eval`; `connect-src` admite `https:`),
+  `X-Content-Type-Options`, `X-Frame-Options` y `Referrer-Policy`. Si sirves la web
+  con otro hosting, configura las mismas cabeceras allí. React escapa el texto que
+  muestra, y no se usa `dangerouslySetInnerHTML`.
+- **Sesión**: el JWT está en `localStorage`, accesible para cualquier script de la
+  página; por eso la CSP bloquea scripts de terceros.
 
 ## Despliegue
 

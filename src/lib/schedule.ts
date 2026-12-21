@@ -10,6 +10,7 @@
  * siguiente) para que "lunes" siga siendo lunes.
  */
 import { formatTime, isSameDay, pad2 } from './format'
+import { LIMITS } from './limits'
 import type { RepeatType, Schedule, ScheduleInput, ScheduleStatus } from './types'
 
 const DAY_MS = 86_400_000
@@ -275,6 +276,19 @@ export function validTime(time: string): boolean {
 export function buildInput(f: ScheduleForm): { input: ScheduleInput } | { error: string } {
   if (!f.title.trim()) return { error: 'El título es obligatorio.' }
   if (!f.message.trim()) return { error: 'El mensaje es obligatorio.' }
+  if (f.title.trim().length > LIMITS.title) {
+    return { error: `El título admite hasta ${LIMITS.title} caracteres.` }
+  }
+  const texts = [f.message, ...f.variants, ...(f.sameMessage ? [] : f.times.map((t) => t.message))]
+  if (texts.some((t) => t.trim().length > LIMITS.message)) {
+    return { error: `Cada mensaje admite hasta ${LIMITS.message} caracteres.` }
+  }
+  if (f.times.length > LIMITS.times) {
+    return { error: `Máximo ${LIMITS.times} horas por recordatorio.` }
+  }
+  if (f.variants.filter((v) => v.trim()).length > LIMITS.variants) {
+    return { error: `Máximo ${LIMITS.variants} variantes del mensaje.` }
+  }
   if (!f.contactNumber) return { error: 'Elige un destinatario.' }
   if (f.times.length === 0) return { error: 'Añade al menos una hora.' }
   if (f.times.some((t) => !validTime(t.time))) return { error: 'Revisa las horas: alguna no es válida.' }

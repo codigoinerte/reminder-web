@@ -3,6 +3,7 @@
  * La web nunca habla con Evolution: todo pasa por el backend.
  */
 import { API_BASE_URL } from '@/config'
+import { parseRetryAfter } from './retry'
 import type {
   ConnectionState,
   Schedule,
@@ -24,9 +25,12 @@ export function setUnauthorizedHandler(fn: (() => void) | null) {
 /** Error con el status HTTP para que la UI distinga 401/404/etc. */
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  /** Segundos que indica `Retry-After` en un 429 (si el navegador pudo leer la cabecera). */
+  retryAfter?: number
+  constructor(status: number, message: string, retryAfter?: number) {
     super(message)
     this.status = status
+    this.retryAfter = retryAfter
   }
 }
 
@@ -68,7 +72,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       body && typeof body === 'object' && 'error' in body
         ? String((body as { error: unknown }).error)
         : `HTTP ${res.status}`
-    throw new ApiError(res.status, msg)
+    const retryAfter =
+      res.status === 429 ? parseRetryAfter(res.headers.get('Retry-After')) : undefined
+    throw new ApiError(res.status, msg, retryAfter)
   }
   return body as T
 }

@@ -12,6 +12,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import * as api from '@/lib/api'
+import { LIMITS } from '@/lib/limits'
+import { formatWait } from '@/lib/retry'
 import { cn } from '@/lib/utils'
 import { useConnection } from '@/whatsapp/ConnectionContext'
 
@@ -27,7 +29,10 @@ import { useConnection } from '@/whatsapp/ConnectionContext'
  */
 type Phase = 'number' | 'password' | 'setPassword' | 'pairing'
 
-const MIN_PASSWORD = 8 // el backend rechaza menos de 8 al registrar
+const MIN_PASSWORD = LIMITS.passwordMin // el backend rechaza menos al registrar
+
+/** Espera por defecto tras un 429 si el navegador no puede leer `Retry-After`. */
+const DEFAULT_LOCK_SECONDS = 60
 
 const COPY: Record<Phase, { title: string; subtitle: string }> = {
   number: {
@@ -72,7 +77,30 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
   }
   useEffect(() => stopPoll, [])
 
-  const message = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback)
+  // Bloqueo temporal tras un 429 (demasiados intentos): deshabilita los envíos con cuenta atrás.
+  const [lockedUntil, setLockedUntil] = useState<number | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (lockedUntil === null) return
+    const t = setInterval(() => {
+      const n = Date.now()
+      setNow(n)
+      if (n >= lockedUntil) setLockedUntil(null)
+    }, 1000)
+    return () => clearInterval(t)
+  }, [lockedUntil])
+  const remaining = lockedUntil === null ? 0 : Math.max(0, Math.ceil((lockedUntil - now) / 1000))
+  const locked = remaining > 0
+
+  const message = (e: unknown, fallback: string) => {
+    if (e instanceof api.ApiError && e.status === 429) {
+      const start = Date.now()
+      setNow(start)
+      setLockedUntil(start + (e.retryAfter ?? DEFAULT_LOCK_SECONDS) * 1000)
+      return ''
+    }
+    return e instanceof Error ? e.message : fallback
+  }
 
   // ---- Paso 1 ----
   const onSubmitNumber = async (e: React.FormEvent) => {
@@ -149,8 +177,12 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
           stopPoll()
           await completeOpen()
         }
-      } catch {
-        /* reintenta en el siguiente tick */
+      } catch (err) {
+        // Con 429 se deja de consultar (si no, se prolonga el bloqueo); el resto se reintenta.
+        if (err instanceof api.ApiError && err.status === 429) {
+          stopPoll()
+          setError(message(err, ''))
+        }
       }
     }, 3000)
   }
@@ -220,9 +252,12 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
   const canGoBack = phase !== 'number' && !(mode === 'reconnect' && phase === 'pairing')
   const step = phase === 'number' ? 1 : phase === 'pairing' ? 3 : 2
   const copy = COPY[phase]
-  const errorEl = error && (
+  const shownError = locked
+    ? `Demasiados intentos. Inténtalo de nuevo en ${formatWait(remaining)}.`
+    : error
+  const errorEl = shownError && (
     <p role="alert" className="text-center text-sm text-destructive">
-      {error}
+      {shownError}
     </p>
   )
 
@@ -284,6 +319,7 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
                 value={number}
                 onChange={(e) => setNumber(e.target.value)}
                 placeholder="999 999 999"
+                maxLength={LIMITS.number}
                 className="h-11 bg-card"
               />
               <p className="text-xs text-muted-foreground">
@@ -291,7 +327,9 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
               </p>
             </div>
             {errorEl}
-            <SubmitButton loading={loading}>Continuar</SubmitButton>
+            <SubmitButton loading={loading} locked={locked}>
+              Continuar
+            </SubmitButton>
           </form>
         )}
 
@@ -304,13 +342,16 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
                 type="password"
                 autoComplete="current-password"
                 autoFocus
+                maxLength={LIMITS.passwordMax}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="h-11 bg-card"
               />
             </div>
             {errorEl}
-            <SubmitButton loading={loading}>Continuar</SubmitButton>
+            <SubmitButton loading={loading} locked={locked}>
+              Continuar
+            </SubmitButton>
           </form>
         )}
 
@@ -323,6 +364,7 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
                 type="password"
                 autoComplete="new-password"
                 autoFocus
+                maxLength={LIMITS.passwordMax}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={`Mínimo ${MIN_PASSWORD} caracteres`}
@@ -335,6 +377,7 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
                 id="new-password2"
                 type="password"
                 autoComplete="new-password"
+                maxLength={LIMITS.passwordMax}
                 value={password2}
                 onChange={(e) => setPassword2(e.target.value)}
                 className="h-11 bg-card"
@@ -369,7 +412,7 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
                 <Button
                   className="h-11 w-full rounded-full"
                   onClick={onGenerateCode}
-                  disabled={generating}
+                  disabled={generating || locked}
                 >
                   {generating && <Loader2Icon className="animate-spin" />}
                   Generar código
@@ -409,7 +452,7 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
                     variant="secondary"
                     className="h-10 rounded-full"
                     onClick={onGenerateCode}
-                    disabled={generating}
+                    disabled={generating || locked}
                   >
                     Generar otro código
                   </Button>
@@ -433,13 +476,16 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
 
 function SubmitButton({
   loading,
+  locked,
   children,
 }: {
   loading?: boolean
+  /** Bloqueado temporalmente por demasiados intentos (429). */
+  locked?: boolean
   children: React.ReactNode
 }) {
   return (
-    <Button type="submit" className="h-11 w-full rounded-full" disabled={loading}>
+    <Button type="submit" className="h-11 w-full rounded-full" disabled={loading || locked}>
       {loading && <Loader2Icon className="animate-spin" />}
       {children}
     </Button>
