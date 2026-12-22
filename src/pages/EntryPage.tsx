@@ -8,6 +8,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '@/auth/AuthContext'
 import { PasswordInput } from '@/components/PasswordInput'
+import { PasswordStrength } from '@/components/PasswordStrength'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -31,6 +32,7 @@ import {
   numberError,
   parseNumberInput,
 } from '@/lib/phone'
+import { passwordError } from '@/lib/password'
 import { formatWait } from '@/lib/retry'
 import { cn } from '@/lib/utils'
 import { useConnection } from '@/whatsapp/ConnectionContext'
@@ -45,9 +47,14 @@ import { useConnection } from '@/whatsapp/ConnectionContext'
  *  mode 'entry'     : sin sesión, empieza en el paso 1.
  *  mode 'reconnect' : con sesión pero WhatsApp desconectado, va directo al paso 3.
  */
-type Phase = 'number' | 'password' | 'setPassword' | 'pairing'
+type Phase = 'number' | 'password' | 'setPassword' | 'pairing' | 'reset'
 
 const MIN_PASSWORD = LIMITS.passwordMin // el backend rechaza menos al registrar
+
+/** Largo del código de recuperación que llega por WhatsApp. */
+const RESET_CODE_LENGTH = 6
+/** Espera antes de poder pedir otro código (el backend impone la suya). */
+const RESEND_SECONDS = 60
 
 /** Espera por defecto tras un 429 si el navegador no puede leer `Retry-After`. */
 const DEFAULT_LOCK_SECONDS = 60
@@ -65,7 +72,11 @@ const COPY: Record<Phase, { title: string; subtitle: string }> = {
   },
   setPassword: {
     title: 'Crea tu contraseña',
-    subtitle: 'La usarás para iniciar sesión. Mínimo 8 caracteres.',
+    subtitle: 'La usarás para iniciar sesión. Puedes verla mientras la escribes.',
+  },
+  reset: {
+    title: 'Recupera tu contraseña',
+    subtitle: 'Te enviamos un código de 6 dígitos a tu WhatsApp. Escríbelo y elige una contraseña nueva.',
   },
   pairing: {
     title: 'Vincula tu WhatsApp',
@@ -74,7 +85,7 @@ const COPY: Record<Phase, { title: string; subtitle: string }> = {
 }
 
 export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
-  const { login, register, signOut, phone: sessionPhone } = useAuth()
+  const { login, register, resetPassword, signOut, phone: sessionPhone } = useAuth()
   const { refresh: refreshConn } = useConnection()
 
   const [phase, setPhase] = useState<Phase>(mode === 'reconnect' ? 'pairing' : 'number')
@@ -84,7 +95,10 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
   const [country, setCountry] = useState(() => detectBrowserCountry(DEFAULT_COUNTRY))
   const [national, setNational] = useState('')
   const [password, setPassword] = useState('')
-  const [password2, setPassword2] = useState('')
+  const [code, setCode] = useState('')
+  const [resendIn, setResendIn] = useState(0)
+  const passwordRef = useRef<HTMLInputElement>(null)
+  const codeRef = useRef<HTMLInputElement>(null)
   const [pairingCode, setPairingCode] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [generating, setGenerating] = useState(false)
@@ -101,6 +115,13 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
   }
   useEffect(() => stopPoll, [])
 
+  // Cuenta atrás para volver a pedir el código de recuperación.
+  useEffect(() => {
+    if (resendIn <= 0) return
+    const t = setTimeout(() => setResendIn((n) => n - 1), 1000)
+    return () => clearTimeout(t)
+  }, [resendIn])
+
   // Bloqueo temporal tras un 429 (demasiados intentos): deshabilita los envíos con cuenta atrás.
   const [lockedUntil, setLockedUntil] = useState<number | null>(null)
   const [now, setNow] = useState(() => Date.now())
@@ -115,6 +136,13 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
   }, [lockedUntil])
   const remaining = lockedUntil === null ? 0 : Math.max(0, Math.ceil((lockedUntil - now) / 1000))
   const locked = remaining > 0
+
+  /** Devuelve el foco al campo (y selecciona su texto) tras un error, una vez que React pinta. */
+  const refocus = (ref: React.RefObject<HTMLInputElement | null>) =>
+    setTimeout(() => {
+      ref.current?.focus()
+      ref.current?.select()
+    }, 0)
 
   const message = (e: unknown, fallback: string) => {
     if (e instanceof api.ApiError && e.status === 429) {
@@ -163,6 +191,50 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
       await refreshConn()
     } catch (err) {
       setError(message(err, 'No se pudo iniciar sesión.'))
+      refocus(passwordRef) // listo para reescribir, con el texto seleccionado
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // ---- Recuperar contraseña: el código llega al propio WhatsApp de la cuenta ----
+  const sendResetCode = async () => {
+    setError(null)
+    setLoading(true)
+    try {
+      await api.authForgot(number)
+      setCode('')
+      setPassword('')
+      setResendIn(RESEND_SECONDS)
+      setPhase('reset')
+    } catch (err) {
+      setError(message(err, 'No se pudo enviar el código.'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const onReset = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (code.length !== RESET_CODE_LENGTH) {
+      setError(`El código tiene ${RESET_CODE_LENGTH} dígitos.`)
+      refocus(codeRef)
+      return
+    }
+    const invalid = passwordError(password)
+    if (invalid) {
+      setError(invalid)
+      refocus(passwordRef)
+      return
+    }
+    setError(null)
+    setLoading(true)
+    try {
+      await resetPassword(number, code, password)
+      await refreshConn()
+    } catch (err) {
+      setError(message(err, 'No se pudo cambiar la contraseña.'))
+      refocus(codeRef)
     } finally {
       setLoading(false)
     }
@@ -171,12 +243,10 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
   // ---- Paso 2: crear contraseña (se registra al terminar de vincular) ----
   const onSetPassword = (e: React.FormEvent) => {
     e.preventDefault()
-    if (password.length < MIN_PASSWORD) {
-      setError(`La contraseña debe tener al menos ${MIN_PASSWORD} caracteres.`)
-      return
-    }
-    if (password !== password2) {
-      setError('Las contraseñas no coinciden.')
+    const invalid = passwordError(password)
+    if (invalid) {
+      setError(invalid)
+      refocus(passwordRef)
       return
     }
     setError(null)
@@ -250,6 +320,13 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
   }
 
   const goBack = async () => {
+    if (phase === 'reset') {
+      setError(null)
+      setPassword('')
+      setCode('')
+      setPhase('password')
+      return
+    }
     if (phase === 'pairing') {
       if (pairingCode || generating) await onCancelPairing()
       setError(null)
@@ -258,7 +335,7 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
     }
     stopPoll()
     setPassword('')
-    setPassword2('')
+    setCode('')
     setPairingCode(null)
     setError(null)
     setPhase('number')
@@ -288,7 +365,7 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
   )
 
   return (
-    <div className="relative grid min-h-dvh place-items-center p-4">
+    <div className="relative grid min-h-dvh place-items-center px-4 pt-20 pb-4 sm:p-4">
       <ThemeToggle className="absolute top-4 right-4 flex-row" />
 
       <main className="w-full max-w-md rounded-[2rem] bg-panel p-8 ring-1 ring-border">
@@ -381,7 +458,7 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
               </p>
             </div>
             {errorEl}
-            <SubmitButton loading={loading} locked={locked}>
+            <SubmitButton loading={loading} loadingText="Comprobando…" locked={locked}>
               Continuar
             </SubmitButton>
           </form>
@@ -389,10 +466,12 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
 
         {phase === 'password' && (
           <form onSubmit={onLogin} className="space-y-4">
+            <UsernameField number={number} />
             <div className="space-y-1.5">
               <Label htmlFor="password">Contraseña de {formatPhone(number)}</Label>
               <PasswordInput
                 id="password"
+                ref={passwordRef}
                 autoComplete="current-password"
                 autoFocus
                 maxLength={LIMITS.passwordMax}
@@ -400,20 +479,95 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
                 onChange={(e) => setPassword(e.target.value)}
                 className="h-11 bg-card"
               />
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto p-0 text-xs"
+                  onClick={sendResetCode}
+                  disabled={loading || locked}
+                >
+                  ¿Olvidaste tu contraseña?
+                </Button>
+              </div>
             </div>
             {errorEl}
-            <SubmitButton loading={loading} locked={locked}>
+            <SubmitButton loading={loading} loadingText="Entrando…" locked={locked}>
               Continuar
             </SubmitButton>
+            <p className="text-center text-sm text-muted-foreground">
+              ¿No es tu número?{' '}
+              <Button type="button" variant="link" className="h-auto p-0 text-sm" onClick={goBack}>
+                Cambiar
+              </Button>
+            </p>
+          </form>
+        )}
+
+        {phase === 'reset' && (
+          <form onSubmit={onReset} className="space-y-4">
+            <UsernameField number={number} />
+            <div className="space-y-1.5">
+              <Label htmlFor="reset-code">Código de WhatsApp</Label>
+              <Input
+                id="reset-code"
+                ref={codeRef}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                enterKeyHint="next"
+                autoFocus
+                maxLength={RESET_CODE_LENGTH}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, RESET_CODE_LENGTH))}
+                placeholder="000000"
+                className="h-12 bg-card text-center font-mono text-2xl tracking-[0.4em] tabular-nums md:text-2xl"
+              />
+              <p className="text-xs text-muted-foreground">
+                Lo enviamos al WhatsApp de {formatPhone(number)}. Caduca en 10 minutos.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="reset-password">Contraseña nueva</Label>
+              <PasswordInput
+                id="reset-password"
+                ref={passwordRef}
+                autoComplete="new-password"
+                maxLength={LIMITS.passwordMax}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={`Mínimo ${MIN_PASSWORD} caracteres`}
+                className="h-11 bg-card"
+              />
+            </div>
+            <PasswordStrength password={password} />
+            {errorEl}
+            <SubmitButton loading={loading} loadingText="Cambiando…" locked={locked}>
+              Cambiar contraseña
+            </SubmitButton>
+            <p className="text-center text-sm text-muted-foreground">
+              ¿No te llegó?{' '}
+              <Button
+                type="button"
+                variant="link"
+                className="h-auto p-0 text-sm"
+                onClick={sendResetCode}
+                disabled={loading || locked || resendIn > 0}
+              >
+                {resendIn > 0 ? `Reenviar en ${resendIn} s` : 'Reenviar código'}
+              </Button>
+            </p>
           </form>
         )}
 
         {phase === 'setPassword' && (
           <form onSubmit={onSetPassword} className="space-y-4">
+            <UsernameField number={number} />
             <div className="space-y-1.5">
               <Label htmlFor="new-password">Contraseña</Label>
               <PasswordInput
                 id="new-password"
+                ref={passwordRef}
+                defaultVisible
                 autoComplete="new-password"
                 autoFocus
                 maxLength={LIMITS.passwordMax}
@@ -423,17 +577,7 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
                 className="h-11 bg-card"
               />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="new-password2">Repite la contraseña</Label>
-              <PasswordInput
-                id="new-password2"
-                autoComplete="new-password"
-                maxLength={LIMITS.passwordMax}
-                value={password2}
-                onChange={(e) => setPassword2(e.target.value)}
-                className="h-11 bg-card"
-              />
-            </div>
+            <PasswordStrength password={password} />
             {errorEl}
             <SubmitButton>Continuar</SubmitButton>
           </form>
@@ -527,10 +671,13 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
 
 function SubmitButton({
   loading,
+  loadingText,
   locked,
   children,
 }: {
   loading?: boolean
+  /** Texto mientras se envía («Entrando…»); sin él se deja el mismo y solo gira el ícono. */
+  loadingText?: string
   /** Bloqueado temporalmente por demasiados intentos (429). */
   locked?: boolean
   children: React.ReactNode
@@ -538,7 +685,26 @@ function SubmitButton({
   return (
     <Button type="submit" className="h-11 w-full rounded-full" disabled={loading || locked}>
       {loading && <Loader2Icon className="animate-spin" />}
-      {children}
+      {loading && loadingText ? loadingText : children}
     </Button>
+  )
+}
+
+/**
+ * Campo de usuario oculto: así los gestores de contraseñas (Chrome, 1Password…) asocian la
+ * contraseña con el número y no con otra cuenta. Es invisible, pero sigue en el DOM.
+ */
+function UsernameField({ number }: { number: string }) {
+  return (
+    <input
+      type="text"
+      name="username"
+      autoComplete="username"
+      value={`+${number}`}
+      readOnly
+      tabIndex={-1}
+      aria-hidden="true"
+      className="sr-only"
+    />
   )
 }

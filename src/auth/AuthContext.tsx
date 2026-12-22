@@ -23,6 +23,7 @@ type AuthContextValue = {
   isAuthenticated: boolean
   register: (number: string, password: string) => Promise<void>
   login: (number: string, password: string) => Promise<void>
+  resetPassword: (number: string, code: string, password: string) => Promise<void>
   signOut: () => void
 }
 
@@ -71,6 +72,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [persist],
   )
 
+  const resetPassword = useCallback(
+    async (number: string, code: string, password: string) => {
+      const res = await api.authReset(number, code, password)
+      persist(res.token, res.phone)
+    },
+    [persist],
+  )
+
   const signOut = useCallback(() => {
     api.setAuthToken(null)
     localStorage.removeItem(TOKEN_KEY)
@@ -90,9 +99,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: !!session.token,
       register,
       login,
+      resetPassword,
       signOut,
     }),
-    [session, register, login, signOut],
+    [session, register, login, resetPassword, signOut],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

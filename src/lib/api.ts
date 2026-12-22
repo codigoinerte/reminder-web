@@ -124,6 +124,20 @@ export const authLogin = (number: string, password: string) =>
     body: JSON.stringify({ number, password }),
   })
 
+/** Pide un código de 6 dígitos que llega al propio WhatsApp de la cuenta (recuperar contraseña). */
+export const authForgot = (number: string) =>
+  request<{ ok: boolean }>('/auth/forgot', {
+    method: 'POST',
+    body: JSON.stringify({ number }),
+  })
+
+/** Cambia la contraseña con el código recibido y abre sesión. */
+export const authReset = (number: string, code: string, password: string) =>
+  request<{ token: string; phone: string }>('/auth/reset', {
+    method: 'POST',
+    body: JSON.stringify({ number, code, password }),
+  })
+
 // ---- Schedules ----
 
 export const listSchedules = () => request<Schedule[]>('/schedules')
