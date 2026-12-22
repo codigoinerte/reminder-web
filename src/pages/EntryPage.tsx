@@ -7,12 +7,30 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '@/auth/AuthContext'
+import { PasswordInput } from '@/components/PasswordInput'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import * as api from '@/lib/api'
+import { COUNTRIES, countryByCode, DEFAULT_COUNTRY } from '@/lib/countries'
+import { formatPhone } from '@/lib/format'
 import { LIMITS } from '@/lib/limits'
+import {
+  detectBrowserCountry,
+  formatNational,
+  fullNumber,
+  MAX_TOTAL_DIGITS,
+  numberError,
+  parseNumberInput,
+} from '@/lib/phone'
 import { formatWait } from '@/lib/retry'
 import { cn } from '@/lib/utils'
 import { useConnection } from '@/whatsapp/ConnectionContext'
@@ -33,6 +51,8 @@ const MIN_PASSWORD = LIMITS.passwordMin // el backend rechaza menos al registrar
 
 /** Espera por defecto tras un 429 si el navegador no puede leer `Retry-After`. */
 const DEFAULT_LOCK_SECONDS = 60
+
+const COUNTRY_ITEMS = COUNTRIES.map((c) => ({ value: c.code, label: `${c.flag} +${c.dialCode}` }))
 
 const COPY: Record<Phase, { title: string; subtitle: string }> = {
   number: {
@@ -58,7 +78,11 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
   const { refresh: refreshConn } = useConnection()
 
   const [phase, setPhase] = useState<Phase>(mode === 'reconnect' ? 'pairing' : 'number')
+  // Número completo (solo dígitos, con código de país); es el que usan los pasos siguientes.
   const [number, setNumber] = useState(mode === 'reconnect' ? (sessionPhone ?? '') : '')
+  // Lo que se edita en el paso 1: país elegido y número sin el prefijo.
+  const [country, setCountry] = useState(() => detectBrowserCountry(DEFAULT_COUNTRY))
+  const [national, setNational] = useState('')
   const [password, setPassword] = useState('')
   const [password2, setPassword2] = useState('')
   const [pairingCode, setPairingCode] = useState<string | null>(null)
@@ -105,15 +129,17 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
   // ---- Paso 1 ----
   const onSubmitNumber = async (e: React.FormEvent) => {
     e.preventDefault()
-    const digits = number.replace(/\D/g, '')
-    if (digits.length !== 9 && digits.length < 10) {
-      setError('Ingresa tu número (9 dígitos) o con código de país.')
+    const invalid = numberError(country, national)
+    if (invalid) {
+      setError(invalid)
       return
     }
+    const full = fullNumber(country, national)
+    setNumber(full)
     setError(null)
     setLoading(true)
     try {
-      const st = await api.authState(number)
+      const st = await api.authState(full)
       finish.current = st.registered ? 'enter' : 'register'
       setPhase(st.registered ? 'password' : 'setPassword')
     } catch (err) {
@@ -310,20 +336,48 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
           <form onSubmit={onSubmitNumber} className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="number">Tu número de WhatsApp</Label>
-              <Input
-                id="number"
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                autoFocus
-                value={number}
-                onChange={(e) => setNumber(e.target.value)}
-                placeholder="999 999 999"
-                maxLength={LIMITS.number}
-                className="h-11 bg-card"
-              />
+              <div className="flex gap-2">
+                <Select
+                  value={country.code}
+                  onValueChange={(v) => {
+                    const next = countryByCode(v)
+                    if (!next) return
+                    setCountry(next)
+                    setNational((n) => n.slice(0, MAX_TOTAL_DIGITS - next.dialCode.length))
+                  }}
+                  items={COUNTRY_ITEMS}
+                >
+                  <SelectTrigger className="w-28 shrink-0 bg-card data-[size=default]:h-12" aria-label="País">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {COUNTRIES.map((c) => (
+                      <SelectItem key={c.code} value={c.code}>
+                        {c.flag} +{c.dialCode} {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
+                  id="number"
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  enterKeyHint="go"
+                  autoFocus
+                  value={formatNational(national)}
+                  onChange={(e) => {
+                    const parsed = parseNumberInput(e.target.value, country)
+                    setCountry(parsed.country)
+                    setNational(parsed.national)
+                  }}
+                  placeholder="999 111 222"
+                  maxLength={LIMITS.number}
+                  className="h-12 bg-card text-lg tracking-wide tabular-nums md:text-lg"
+                />
+              </div>
               <p className="text-xs text-muted-foreground">
-                Solo los 9 dígitos (Perú +51) o el número completo con código de país.
+                Escríbelo sin el +{country.dialCode}. Si lo pegas con código de país, lo detectamos.
               </p>
             </div>
             {errorEl}
@@ -336,10 +390,9 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
         {phase === 'password' && (
           <form onSubmit={onLogin} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="password">Contraseña de {number}</Label>
-              <Input
+              <Label htmlFor="password">Contraseña de {formatPhone(number)}</Label>
+              <PasswordInput
                 id="password"
-                type="password"
                 autoComplete="current-password"
                 autoFocus
                 maxLength={LIMITS.passwordMax}
@@ -359,9 +412,8 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
           <form onSubmit={onSetPassword} className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="new-password">Contraseña</Label>
-              <Input
+              <PasswordInput
                 id="new-password"
-                type="password"
                 autoComplete="new-password"
                 autoFocus
                 maxLength={LIMITS.passwordMax}
@@ -373,9 +425,8 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="new-password2">Repite la contraseña</Label>
-              <Input
+              <PasswordInput
                 id="new-password2"
-                type="password"
                 autoComplete="new-password"
                 maxLength={LIMITS.passwordMax}
                 value={password2}

@@ -39,10 +39,79 @@ beforeEach(() => {
   authState.mockReset()
 })
 
-describe('EntryPage: límites de entrada', () => {
-  it('el campo de número limita su largo', () => {
+const numberInput = () => screen.getByLabelText(/Tu número de WhatsApp/)
+
+describe('EntryPage: número de teléfono', () => {
+  it('ofrece teclado numérico y autocompletado del número nacional', () => {
     setup()
-    expect(screen.getByLabelText(/Tu número de WhatsApp/)).toHaveAttribute('maxlength', '20')
+    expect(numberInput()).toHaveAttribute('inputmode', 'numeric')
+    expect(numberInput()).toHaveAttribute('autocomplete', 'tel-national')
+    expect(numberInput()).toHaveAttribute('enterkeyhint', 'go')
+  })
+
+  it('muestra el prefijo del país y empieza en Perú', () => {
+    setup()
+    expect(screen.getByRole('combobox', { name: 'País' })).toHaveTextContent('+51')
+  })
+
+  it('preselecciona el país según la zona horaria del dispositivo', () => {
+    const spy = vi
+      .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+      .mockReturnValue({ timeZone: 'America/Bogota' } as Intl.ResolvedDateTimeFormatOptions)
+    setup()
+    expect(screen.getByRole('combobox', { name: 'País' })).toHaveTextContent('+57')
+    spy.mockRestore()
+  })
+
+  it('da formato mientras se escribe', async () => {
+    const user = setup()
+    await user.type(numberInput(), '999111222')
+    expect(numberInput()).toHaveValue('999 111 222')
+  })
+
+  it('al pegar un número con +51 y símbolos deja solo los 9 dígitos', async () => {
+    const user = setup()
+    await user.click(numberInput())
+    await user.paste('+51 (999) 111-222')
+    expect(numberInput()).toHaveValue('999 111 222')
+    expect(screen.getByRole('combobox', { name: 'País' })).toHaveTextContent('+51')
+  })
+
+  it('al pegar un número de otro país cambia el prefijo', async () => {
+    const user = setup()
+    await user.click(numberInput())
+    await user.paste('+57 300 123 4567')
+    expect(numberInput()).toHaveValue('300 123 4567')
+    expect(screen.getByRole('combobox', { name: 'País' })).toHaveTextContent('+57')
+  })
+
+  it('envía el número completo con código de país', async () => {
+    authState.mockResolvedValue({ state: 'close', registered: true })
+    const user = setup()
+    await user.type(numberInput(), '999111222')
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    expect(authState).toHaveBeenCalledWith('51999111222')
+    expect(await screen.findByLabelText(/Contraseña de \+51 999 111 222/)).toBeInTheDocument()
+  })
+
+  it('en el paso de contraseña se puede mostrar y ocultar con el ojo', async () => {
+    authState.mockResolvedValue({ state: 'close', registered: true })
+    const user = setup()
+    await user.type(numberInput(), '999111222')
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    const field = await screen.findByLabelText(/Contraseña de/)
+    expect(field).toHaveAttribute('type', 'password')
+    await user.click(screen.getByRole('button', { name: 'Mostrar contraseña' }))
+    expect(field).toHaveAttribute('type', 'text')
+  })
+
+  it('avisa si el número de Perú no tiene 9 dígitos, sin llamar al servidor', async () => {
+    const user = setup()
+    await user.type(numberInput(), '99911')
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('9 dígitos')
+    expect(authState).not.toHaveBeenCalled()
   })
 })
 
@@ -51,7 +120,7 @@ describe('EntryPage: demasiados intentos (429)', () => {
     failWith(() => new api.ApiError(429, 'Demasiados intentos, intenta más tarde', 540))
     const user = setup()
 
-    await user.type(screen.getByLabelText(/Tu número de WhatsApp/), '999111222')
+    await user.type(numberInput(), '999111222')
     await user.click(screen.getByRole('button', { name: 'Continuar' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -64,7 +133,7 @@ describe('EntryPage: demasiados intentos (429)', () => {
     failWith(() => new api.ApiError(429, 'Demasiados intentos, intenta más tarde'))
     const user = setup()
 
-    await user.type(screen.getByLabelText(/Tu número de WhatsApp/), '999111222')
+    await user.type(numberInput(), '999111222')
     await user.click(screen.getByRole('button', { name: 'Continuar' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('en 1 minuto.')
@@ -74,7 +143,7 @@ describe('EntryPage: demasiados intentos (429)', () => {
     failWith(() => new api.ApiError(429, 'Demasiados intentos', 1))
     const user = setup()
 
-    await user.type(screen.getByLabelText(/Tu número de WhatsApp/), '999111222')
+    await user.type(numberInput(), '999111222')
     await user.click(screen.getByRole('button', { name: 'Continuar' }))
     expect(screen.getByRole('button', { name: 'Continuar' })).toBeDisabled()
 
@@ -89,7 +158,7 @@ describe('EntryPage: demasiados intentos (429)', () => {
     failWith(() => new api.ApiError(400, 'Número inválido'))
     const user = setup()
 
-    await user.type(screen.getByLabelText(/Tu número de WhatsApp/), '999111222')
+    await user.type(numberInput(), '999111222')
     await user.click(screen.getByRole('button', { name: 'Continuar' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Número inválido')
