@@ -3,6 +3,7 @@ import {
   BellRingIcon,
   CheckIcon,
   CopyIcon,
+  InfoIcon,
   Loader2Icon,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -526,6 +527,17 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
                 Lo enviamos al WhatsApp de {formatPhone(number)}. Caduca en 10 minutos.
               </p>
             </div>
+            <p
+              role="note"
+              className="flex gap-2 rounded-xl bg-card p-3 text-xs text-muted-foreground ring-1 ring-border"
+            >
+              <InfoIcon className="mt-0.5 size-4 shrink-0" />
+              <span>
+                El mensaje llega a tu <strong className="text-foreground">propio chat</strong> («Tú» o
+                «Mensaje a ti mismo») y WhatsApp no lo notifica. Si no lo ves, revisa también los chats{' '}
+                <strong className="text-foreground">archivados</strong>.
+              </span>
+            </p>
             <div className="space-y-1.5">
               <Label htmlFor="reset-password">Contraseña nueva</Label>
               <PasswordInput

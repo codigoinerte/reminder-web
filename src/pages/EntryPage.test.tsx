@@ -270,6 +270,15 @@ describe('EntryPage: olvidé mi contraseña', () => {
     expect(screen.getByLabelText('Código de WhatsApp')).toHaveAttribute('autocomplete', 'one-time-code')
   })
 
+  it('avisa que el código llega al propio chat y que revise los archivados', async () => {
+    const user = setup()
+    await goToReset(user)
+    const note = screen.getByRole('note')
+    expect(note).toHaveTextContent(/propio chat/)
+    expect(note).toHaveTextContent(/Mensaje a ti mismo/)
+    expect(note).toHaveTextContent(/archivados/)
+  })
+
   it('el código admite solo 6 dígitos', async () => {
     const user = setup()
     await goToReset(user)
