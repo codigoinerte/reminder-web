@@ -1,5 +1,4 @@
 import {
-  BellRingIcon,
   CalendarClockIcon,
   LogOutIcon,
   PlusIcon,
@@ -7,6 +6,7 @@ import {
 } from 'lucide-react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthContext'
+import { BrandIcon } from '@/components/BrandIcon'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import {
@@ -58,7 +58,7 @@ function Rail() {
         className="grid size-11 place-items-center rounded-full bg-primary text-primary-foreground md:mb-4"
         aria-hidden
       >
-        <BellRingIcon className="size-5" />
+        <BrandIcon className="size-6" />
       </div>
       <nav className="flex gap-2 md:flex-col" aria-label="Principal">
         {NAV.map(({ to, label, icon: Icon, end }) => (

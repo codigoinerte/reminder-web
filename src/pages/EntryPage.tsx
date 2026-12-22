@@ -1,6 +1,5 @@
 import {
   ArrowLeftIcon,
-  BellRingIcon,
   CheckIcon,
   CopyIcon,
   InfoIcon,
@@ -8,6 +7,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '@/auth/AuthContext'
+import { BrandIcon } from '@/components/BrandIcon'
 import { PasswordInput } from '@/components/PasswordInput'
 import { PasswordStrength } from '@/components/PasswordStrength'
 import { TermsCheckbox, TermsDialog } from '@/components/Terms'
@@ -396,7 +396,7 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
 
         <div className="mb-8 flex flex-col items-center text-center">
           <div className="mb-5 grid size-16 place-items-center rounded-full bg-primary text-primary-foreground">
-            <BellRingIcon className="size-7" />
+            <BrandIcon className="size-8" />
           </div>
           <div className="mb-4 flex gap-2" aria-label={`Paso ${step} de 3`} role="img">
             {[1, 2, 3].map((n) => (
