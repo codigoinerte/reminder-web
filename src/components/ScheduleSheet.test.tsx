@@ -202,6 +202,25 @@ describe('selector de grupos', () => {
     expect(within(dialog()).queryByText('Familia')).not.toBeInTheDocument()
   })
 
+  it('una lista vacía no se da por buena: al volver a la pestaña se pide otra vez', async () => {
+    vi.mocked(api.getWhatsAppGroups).mockResolvedValueOnce([]).mockResolvedValue([GROUP])
+    const user = await openGroups()
+    expect(await within(dialog()).findByText(/No encontramos grupos/)).toBeInTheDocument()
+    await user.click(within(dialog()).getByRole('tab', { name: 'Contactos' }))
+    await user.click(within(dialog()).getByRole('tab', { name: 'Grupos' }))
+    expect(await within(dialog()).findByText('Familia')).toBeInTheDocument()
+    expect(api.getWhatsAppGroups).toHaveBeenCalledTimes(2)
+  })
+
+  it('una lista con grupos sí se reutiliza (no vuelve a tardar 10 s)', async () => {
+    const user = await openGroups()
+    await within(dialog()).findByText('Familia')
+    await user.click(within(dialog()).getByRole('tab', { name: 'Contactos' }))
+    await user.click(within(dialog()).getByRole('tab', { name: 'Grupos' }))
+    expect(await within(dialog()).findByText('Familia')).toBeInTheDocument()
+    expect(api.getWhatsAppGroups).toHaveBeenCalledTimes(1)
+  })
+
   it('sin grupos disponibles lo dice', async () => {
     vi.mocked(api.getWhatsAppGroups).mockResolvedValue([])
     await openGroups()

@@ -323,8 +323,9 @@ function GroupsList({ onChoose, selected }: { onChoose: Choose; selected: Readon
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: GROUPS_KEY,
     queryFn: () => getWhatsAppGroups(false),
-    // El servidor cachea 10 min (consultar los grupos le toma ~10 s a WhatsApp).
-    staleTime: 10 * 60_000,
+    // El servidor cachea 10 min (consultar los grupos le toma ~10 s a WhatsApp). Una lista
+    // vacía suele ser WhatsApp aún sincronizando: no se da por buena, se vuelve a pedir.
+    staleTime: (query) => (query.state.data?.length ? 10 * 60_000 : 0),
     retry: false,
   })
 
@@ -411,7 +412,7 @@ function GroupsList({ onChoose, selected }: { onChoose: Choose; selected: Readon
           <p className="grid h-full place-items-center p-4 text-center text-sm text-muted-foreground">
             {data?.length
               ? 'Ningún grupo coincide con tu búsqueda.'
-              : 'No encontramos grupos donde puedas escribir.'}
+              : 'No encontramos grupos donde puedas escribir. Si esperabas verlos, pulsa «Actualizar»: WhatsApp puede estar sincronizando.'}
           </p>
         )}
         {!busy && !isError && (
