@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '@/auth/AuthContext'
 import { PasswordInput } from '@/components/PasswordInput'
 import { PasswordStrength } from '@/components/PasswordStrength'
+import { TermsCheckbox, TermsDialog } from '@/components/Terms'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -34,6 +35,7 @@ import {
   parseNumberInput,
 } from '@/lib/phone'
 import { passwordError } from '@/lib/password'
+import { acceptTerms, hasAcceptedTerms } from '@/lib/terms'
 import { formatWait } from '@/lib/retry'
 import { cn } from '@/lib/utils'
 import { useConnection } from '@/whatsapp/ConnectionContext'
@@ -96,6 +98,8 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
   const [country, setCountry] = useState(() => detectBrowserCountry(DEFAULT_COUNTRY))
   const [national, setNational] = useState('')
   const [password, setPassword] = useState('')
+  const [terms, setTerms] = useState(hasAcceptedTerms)
+  const [termsOpen, setTermsOpen] = useState(false)
   const [code, setCode] = useState('')
   const [resendIn, setResendIn] = useState(0)
   const passwordRef = useRef<HTMLInputElement>(null)
@@ -250,6 +254,11 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
       refocus(passwordRef)
       return
     }
+    if (!terms) {
+      setError('Para crear tu cuenta debes aceptar los términos y condiciones.')
+      return
+    }
+    acceptTerms()
     setError(null)
     finish.current = 'register'
     setPairingCode(null)
@@ -462,6 +471,16 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
             <SubmitButton loading={loading} loadingText="Comprobando…" locked={locked}>
               Continuar
             </SubmitButton>
+            <p className="text-center text-xs text-muted-foreground">
+              <button
+                type="button"
+                className="underline underline-offset-2"
+                onClick={() => setTermsOpen(true)}
+              >
+                Términos y condiciones
+              </button>
+            </p>
+            <TermsDialog open={termsOpen} onOpenChange={setTermsOpen} />
           </form>
         )}
 
@@ -590,6 +609,7 @@ export function EntryPage({ mode }: { mode: 'entry' | 'reconnect' }) {
               />
             </div>
             <PasswordStrength password={password} />
+            <TermsCheckbox checked={terms} onChange={setTerms} />
             {errorEl}
             <SubmitButton>Continuar</SubmitButton>
           </form>

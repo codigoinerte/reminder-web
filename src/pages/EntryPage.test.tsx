@@ -3,12 +3,15 @@ import userEvent from '@testing-library/user-event'
 import { ThemeProvider } from 'next-themes'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/lib/api'
+import { hasAcceptedTerms } from '@/lib/terms'
 import { EntryPage } from './EntryPage'
 
 vi.mock('@/lib/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api')>()),
   authState: vi.fn(),
   authForgot: vi.fn(),
+  // Nunca responde: basta con saber que se llegó a la vinculación, sin tocar la red.
+  authConnect: vi.fn(() => new Promise(() => {})),
 }))
 const auth = vi.hoisted(() => ({
   login: vi.fn(),
@@ -43,6 +46,7 @@ const failWith = (make: () => Error) => {
 
 // Con llaves: lo que devuelve un beforeEach se ejecuta como limpieza, y devolver el mock lo llamaría.
 beforeEach(() => {
+  localStorage.clear()
   authState.mockReset()
   authForgot.mockReset()
   auth.login.mockReset()
@@ -251,6 +255,41 @@ describe('EntryPage: crear contraseña', () => {
     await user.type(field, 'password123')
     await user.click(screen.getByRole('button', { name: 'Continuar' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/muy común/)
+  })
+
+  it('exige aceptar los términos para crear la cuenta', async () => {
+    const user = setup()
+    const field = await goToCreate(user)
+    await user.type(field, 'mi-clave-2026!')
+    expect(screen.getByRole('checkbox', { name: /términos y condiciones/i })).not.toBeChecked()
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/aceptar los términos y condiciones/)
+    expect(hasAcceptedTerms()).toBe(false)
+    expect(screen.getByLabelText('Contraseña')).toBeInTheDocument() // no avanzó
+  })
+
+  it('al aceptar avanza a vincular WhatsApp y recuerda la aceptación', async () => {
+    const user = setup()
+    const field = await goToCreate(user)
+    await user.type(field, 'mi-clave-2026!')
+    await user.click(screen.getByRole('checkbox', { name: /términos y condiciones/i }))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await waitFor(() => expect(screen.queryByLabelText('Contraseña')).not.toBeInTheDocument())
+    expect(hasAcceptedTerms()).toBe(true)
+  })
+
+  it('quien ya aceptó los términos los ve marcados', async () => {
+    localStorage.setItem('terms_accepted_version', (await import('@/lib/terms')).TERMS_VERSION)
+    const user = setup()
+    await goToCreate(user)
+    expect(screen.getByRole('checkbox', { name: /términos y condiciones/i })).toBeChecked()
+  })
+
+  it('el enlace abre el texto de los términos', async () => {
+    const user = setup()
+    await goToCreate(user)
+    await user.click(screen.getByRole('button', { name: 'términos y condiciones' }))
+    expect(await screen.findByText(/Eliminar tu cuenta y tus datos/)).toBeInTheDocument()
   })
 })
 

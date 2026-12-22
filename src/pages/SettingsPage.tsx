@@ -1,4 +1,5 @@
 import {
+  FileTextIcon,
   GlobeIcon,
   LogOutIcon,
   MoonIcon,
@@ -20,6 +21,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { TermsDialog } from '@/components/Terms'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import * as api from '@/lib/api'
@@ -35,6 +37,7 @@ export function SettingsPage() {
   const { state, refresh } = useConnection()
   const { resolvedTheme, setTheme } = useTheme()
   const [confirm, setConfirm] = useState<Confirm>(null)
+  const [termsOpen, setTermsOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const meta = STATE_META[state]
 
@@ -94,6 +97,14 @@ export function SettingsPage() {
           </Row>
         </Section>
 
+        <Section title="Información">
+          <Row icon={<FileTextIcon />} label="Términos y condiciones">
+            <Button variant="secondary" className="rounded-full" onClick={() => setTermsOpen(true)}>
+              Ver
+            </Button>
+          </Row>
+        </Section>
+
         <Section title="Zona peligrosa" danger>
           <Row icon={<Trash2Icon />} label="Eliminar cuenta y todos tus datos" danger>
             <Button
@@ -106,6 +117,8 @@ export function SettingsPage() {
           </Row>
         </Section>
       </div>
+
+      <TermsDialog open={termsOpen} onOpenChange={setTermsOpen} />
 
       <AlertDialog open={confirm !== null} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent>
