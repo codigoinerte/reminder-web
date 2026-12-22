@@ -15,4 +15,6 @@ export const LIMITS = {
   passwordMax: 72,
   /** Número de teléfono con código de país, con espacios o guiones. */
   number: 20,
+  /** Destinatarios por recordatorio si el servidor no informa otro (MAX_RECIPIENTS). */
+  recipients: 5,
 } as const

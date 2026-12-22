@@ -1,6 +1,5 @@
 import {
   CalendarIcon,
-  ChevronRightIcon,
   PlusIcon,
   Trash2Icon,
   XIcon,
@@ -8,7 +7,7 @@ import {
 import { useState } from 'react'
 import { es } from 'react-day-picker/locale'
 import { toast } from 'sonner'
-import { ContactPicker } from '@/components/ContactPicker'
+import { ContactPicker, GroupAvatar, type PickedRecipient } from '@/components/ContactPicker'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,7 +34,14 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { formatLongDate, formatPhone, initials, WEEKDAY_INITIAL, WEEKDAY_LONG } from '@/lib/format'
 import { LIMITS } from '@/lib/limits'
-import { useDeleteSchedule, useSaveSchedule } from '@/lib/queries'
+import { useDeleteSchedule, useMaxRecipients, useSaveSchedule } from '@/lib/queries'
+import {
+  DELIVERY_LABEL,
+  NAME_TOKEN,
+  recipientKey,
+  recipientLabel,
+  usesNameToken,
+} from '@/lib/recipients'
 import {
   buildInput,
   emptyForm,
@@ -45,7 +51,7 @@ import {
   startOfLocalDay,
   type ScheduleForm,
 } from '@/lib/schedule'
-import { REPEAT_LABELS, type RepeatType, type Schedule } from '@/lib/types'
+import { REPEAT_LABELS, type Recipient, type RepeatType, type Schedule } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 type Props = {
@@ -88,12 +94,13 @@ function ScheduleFormView({ schedule, onDone }: { schedule: Schedule | null; onD
   const [today] = useState(() => startOfLocalDay(new Date()))
   const save = useSaveSchedule()
   const remove = useDeleteSchedule()
+  const maxRecipients = useMaxRecipients()
 
   const patch = (p: Partial<ScheduleForm>) => setForm((f) => ({ ...f, ...p }))
 
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    const result = buildInput(form)
+    const result = buildInput(form, maxRecipients)
     if ('error' in result) {
       setError(result.error)
       return
@@ -136,34 +143,23 @@ function ScheduleFormView({ schedule, onDone }: { schedule: Schedule | null; onD
               maxLength={LIMITS.message}
               className="min-h-24 bg-card"
             />
+            <p className="text-xs text-muted-foreground">
+              Escribe <code className="rounded bg-tile px-1 py-0.5">{NAME_TOKEN}</code> para saludar
+              por su nombre; luego eliges a quién se le aplica.
+            </p>
           </Field>
 
-          <Field label="Destinatario">
-            <button
-              type="button"
-              onClick={() => setPickerOpen(true)}
-              className="flex h-14 w-full items-center gap-3 rounded-2xl bg-card px-3 text-left ring-1 ring-border transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-tile text-xs font-semibold">
-                {form.contactNumber ? initials(form.contactName || form.contactNumber) : '+'}
-              </span>
-              <span className="min-w-0 flex-1">
-                {form.contactNumber ? (
-                  <>
-                    <span className="block truncate text-sm font-medium">
-                      {form.contactName || formatPhone(form.contactNumber)}
-                    </span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {formatPhone(form.contactNumber)}
-                    </span>
-                  </>
-                ) : (
-                  <span className="text-sm text-muted-foreground">Elegir contacto</span>
-                )}
-              </span>
-              <ChevronRightIcon className="size-4 text-muted-foreground" />
-            </button>
-          </Field>
+          <RecipientsField
+            recipients={form.recipients}
+            max={maxRecipients}
+            showPersonalize={usesNameToken([
+              form.message,
+              ...form.variants,
+              ...(form.sameMessage ? [] : form.times.map((t) => t.message)),
+            ])}
+            onChange={(recipients) => patch({ recipients })}
+            onAdd={() => setPickerOpen(true)}
+          />
 
           <Field label="Fecha">
             <Popover open={dateOpen} onOpenChange={setDateOpen}>
@@ -413,7 +409,15 @@ function ScheduleFormView({ schedule, onDone }: { schedule: Schedule | null; onD
       <ContactPicker
         open={pickerOpen}
         onOpenChange={setPickerOpen}
-        onSelect={(name, number) => patch({ contactName: name, contactNumber: number })}
+        selected={new Set(form.recipients.map(recipientKey))}
+        onSelect={(r: PickedRecipient) =>
+          setForm((f) =>
+            f.recipients.some((x) => recipientKey(x) === recipientKey(r)) ||
+            f.recipients.length >= maxRecipients
+              ? f
+              : { ...f, recipients: [...f.recipients, { ...r, personalize: false }] },
+          )
+        }
       />
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
@@ -437,6 +441,114 @@ function ScheduleFormView({ schedule, onDone }: { schedule: Schedule | null; onD
         </AlertDialogContent>
       </AlertDialog>
     </>
+  )
+}
+
+function RecipientsField({
+  recipients,
+  max,
+  showPersonalize,
+  onChange,
+  onAdd,
+}: {
+  recipients: Recipient[]
+  max: number
+  showPersonalize: boolean
+  onChange: (next: Recipient[]) => void
+  onAdd: () => void
+}) {
+  const full = recipients.length >= max
+  const update = (key: string, p: Partial<Recipient>) =>
+    onChange(recipients.map((r) => (recipientKey(r) === key ? { ...r, ...p } : r)))
+
+  return (
+    <section className="space-y-3" aria-labelledby="recipients-label">
+      <div className="flex items-center justify-between gap-3">
+        <Label id="recipients-label">Destinatarios</Label>
+        <span className="text-xs text-muted-foreground tabular-nums" aria-live="polite">
+          {recipients.length} de {max}
+        </span>
+      </div>
+
+      {recipients.length > 0 && (
+        <ul className="space-y-2">
+          {recipients.map((r) => {
+            const key = recipientKey(r)
+            const label = recipientLabel(r)
+            const last = r.lastDelivery
+            const bad = last?.status === 'failed' || last?.status === 'skipped'
+            return (
+              <li key={key} className="space-y-2 rounded-2xl bg-card px-3 py-2.5 ring-1 ring-border">
+                <div className="flex items-center gap-3">
+                  {r.type === 'group' ? (
+                    <GroupAvatar />
+                  ) : (
+                    <span
+                      className="grid size-9 shrink-0 place-items-center rounded-full bg-tile text-xs font-semibold"
+                      aria-hidden
+                    >
+                      {initials(label)}
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{label}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {r.type === 'group' ? 'Grupo de WhatsApp' : formatPhone(r.id)}
+                    </span>
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Quitar a ${label}`}
+                    onClick={() => onChange(recipients.filter((x) => recipientKey(x) !== key))}
+                  >
+                    <XIcon />
+                  </Button>
+                </div>
+
+                {showPersonalize && r.type === 'contact' && (
+                  <label className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                    Usar su nombre en el mensaje
+                    <Switch
+                      aria-label={`Personalizar para ${label}`}
+                      checked={r.personalize}
+                      onCheckedChange={(v) => update(key, { personalize: v })}
+                    />
+                  </label>
+                )}
+
+                {last && last.status !== 'canceled' && (
+                  <p className={cn('text-xs', bad ? 'text-destructive' : 'text-muted-foreground')}>
+                    Último envío: {DELIVERY_LABEL[last.status]}
+                    {bad && last.error ? ` · ${last.error}` : ''}
+                  </p>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      <Button
+        type="button"
+        variant="outline"
+        className="h-10 w-full border-dashed bg-transparent"
+        disabled={full}
+        onClick={onAdd}
+      >
+        <PlusIcon /> {recipients.length === 0 ? 'Elegir destinatario' : 'Añadir destinatario'}
+      </Button>
+      {full && (
+        <p className="text-xs text-muted-foreground">Llegaste al máximo de {max} destinatarios.</p>
+      )}
+      {recipients.length > 1 && (
+        <p className="text-xs text-muted-foreground">
+          Se enviará el mismo mensaje a cada uno, repartido en unos 5 minutos para evitar bloqueos
+          de WhatsApp. Si necesitas un texto distinto, crea otro recordatorio.
+        </p>
+      )}
+    </section>
   )
 }
 

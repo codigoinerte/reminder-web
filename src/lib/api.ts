@@ -8,6 +8,7 @@ import type {
   ConnectionState,
   Schedule,
   ScheduleInput,
+  WhatsAppGroup,
   WhatsAppStatus,
 } from './types'
 
@@ -36,7 +37,11 @@ export class ApiError extends Error {
 
 const REQUEST_TIMEOUT_MS = 12000
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  timeoutMs: number = REQUEST_TIMEOUT_MS,
+): Promise<T> {
   const headers: Record<string, string> = {
     ...((options.headers as Record<string, string>) ?? {}),
   }
@@ -47,7 +52,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (authToken) headers.Authorization = `Bearer ${authToken}`
 
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  const timeout = setTimeout(() => controller.abort(), timeoutMs)
   let res: Response
   try {
     res = await fetch(`${API_BASE_URL}${path}`, {
@@ -183,6 +188,42 @@ export async function getWhatsAppContacts(): Promise<WhatsAppContact[]> {
     throw e
   }
 }
+
+/** Listar grupos obliga a WhatsApp a sincronizar (~10 s, hasta 1 min tras reconectar). */
+const GROUPS_TIMEOUT_MS = 45_000
+
+/** Error de «grupos» con el motivo, para que la UI explique qué hacer. */
+export type GroupsFailure = 'disconnected' | 'syncing'
+
+/**
+ * Grupos donde el usuario puede escribir (los «solo administradores» no vienen). El servidor
+ * tarda ~10 s en la primera consulta y la cachea 10 min; `refresh` fuerza una nueva.
+ */
+export async function getWhatsAppGroups(refresh = false): Promise<WhatsAppGroup[]> {
+  try {
+    const res = await request<{ groups: WhatsAppGroup[] }>(
+      `/whatsapp/groups${refresh ? '?refresh=1' : ''}`,
+      {},
+      GROUPS_TIMEOUT_MS,
+    )
+    return res.groups ?? []
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409) throw new GroupsError('disconnected')
+    if (e instanceof ApiError && e.status === 503) throw new GroupsError('syncing')
+    throw e
+  }
+}
+
+export class GroupsError extends Error {
+  reason: GroupsFailure
+  constructor(reason: GroupsFailure) {
+    super(reason)
+    this.reason = reason
+  }
+}
+
+/** Límites configurados en el servidor (.env). */
+export const getLimits = () => request<{ maxRecipients: number }>('/schedules/limits')
 
 export const reconnectWhatsApp = () =>
   request<PairingResult>('/whatsapp/reconnect', { method: 'POST' })

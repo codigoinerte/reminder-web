@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
-import { SearchIcon, UserRoundIcon } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { RefreshCwIcon, SearchIcon, UserRoundIcon, UsersIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -20,16 +20,26 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { getWhatsAppContacts } from '@/lib/api'
+import { getWhatsAppContacts, getWhatsAppGroups, GroupsError } from '@/lib/api'
 import { COUNTRIES, countryByCode, DEFAULT_COUNTRY } from '@/lib/countries'
 import { formatPhone, initials, normalizeNumber } from '@/lib/format'
 import { listRecentContacts, saveRecentContact } from '@/lib/recentContacts'
+import { recipientKey } from '@/lib/recipients'
+import type { RecipientKind } from '@/lib/types'
+import { cn } from '@/lib/utils'
+
+/** Lo que elige el usuario: una persona (id = número) o un grupo (id = JID @g.us). */
+export type PickedRecipient = { type: RecipientKind; id: string; name: string }
 
 type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSelect: (name: string, number: string) => void
+  onSelect: (r: PickedRecipient) => void
+  /** Claves (`tipo:id`) de los destinatarios ya añadidos: salen marcados y no se pueden repetir. */
+  selected?: ReadonlySet<string>
 }
+
+type Choose = (r: PickedRecipient) => void
 
 const MAX_VISIBLE = 80
 
@@ -43,32 +53,38 @@ const COUNTRY_ITEMS = COUNTRIES.map((c) => ({
   label: `${c.flag} +${c.dialCode}`,
 }))
 
-export function ContactPicker({ open, onOpenChange, onSelect }: Props) {
-  const choose = (name: string, number: string) => {
-    saveRecentContact({ name, number })
-    onSelect(name, number)
+const NONE: ReadonlySet<string> = new Set()
+
+export function ContactPicker({ open, onOpenChange, onSelect, selected = NONE }: Props) {
+  const choose: Choose = (r) => {
+    if (r.type === 'contact') saveRecentContact({ name: r.name, number: r.id })
+    onSelect(r)
     onOpenChange(false)
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Elegir destinatario</DialogTitle>
           <DialogDescription>
-            Busca entre tus contactos de WhatsApp o escribe un número.
+            Busca entre tus contactos y grupos de WhatsApp o escribe un número.
           </DialogDescription>
         </DialogHeader>
-        <Tabs defaultValue="wa" className="gap-3">
-          <TabsList className="grid h-9 w-full grid-cols-2">
-            <TabsTrigger value="wa">WhatsApp</TabsTrigger>
+        <Tabs defaultValue="wa" className="min-w-0 gap-3">
+          <TabsList className="grid h-9 w-full grid-cols-3">
+            <TabsTrigger value="wa">Contactos</TabsTrigger>
+            <TabsTrigger value="groups">Grupos</TabsTrigger>
             <TabsTrigger value="manual">Manual</TabsTrigger>
           </TabsList>
           <TabsContent value="wa">
-            <WhatsAppList onChoose={choose} />
+            <WhatsAppList onChoose={choose} selected={selected} />
+          </TabsContent>
+          <TabsContent value="groups">
+            <GroupsList onChoose={choose} selected={selected} />
           </TabsContent>
           <TabsContent value="manual">
-            <ManualForm onChoose={choose} />
+            <ManualForm onChoose={choose} selected={selected} />
           </TabsContent>
         </Tabs>
       </DialogContent>
@@ -76,7 +92,7 @@ export function ContactPicker({ open, onOpenChange, onSelect }: Props) {
   )
 }
 
-function WhatsAppList({ onChoose }: { onChoose: (name: string, number: string) => void }) {
+function WhatsAppList({ onChoose, selected }: { onChoose: Choose; selected: ReadonlySet<string> }) {
   const [query, setQuery] = useState('')
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['wa-contacts'],
@@ -132,27 +148,38 @@ function WhatsAppList({ onChoose }: { onChoose: (name: string, number: string) =
           </p>
         )}
         <ul>
-          {filtered.slice(0, MAX_VISIBLE).map((c) => (
-            <li key={c.number}>
-              <button
-                type="button"
-                onClick={() => onChoose(c.name?.trim() || formatPhone(c.number), c.number)}
-                className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-card focus-visible:bg-card focus-visible:outline-none"
-              >
-                <ContactAvatar name={c.name || c.number} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">
-                    {c.name?.trim() || formatPhone(c.number)}
-                  </span>
-                  {c.name?.trim() && (
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {formatPhone(c.number)}
+          {filtered.slice(0, MAX_VISIBLE).map((c) => {
+            const added = selected.has(recipientKey({ type: 'contact', id: c.number }))
+            return (
+              <li key={c.number}>
+                <button
+                  type="button"
+                  disabled={added}
+                  onClick={() =>
+                    onChoose({
+                      type: 'contact',
+                      id: c.number,
+                      name: c.name?.trim() || formatPhone(c.number),
+                    })
+                  }
+                  className={ROW}
+                >
+                  <ContactAvatar name={c.name || c.number} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">
+                      {c.name?.trim() || formatPhone(c.number)}
                     </span>
-                  )}
-                </span>
-              </button>
-            </li>
-          ))}
+                    {c.name?.trim() && (
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {formatPhone(c.number)}
+                      </span>
+                    )}
+                  </span>
+                  {added && <AddedBadge />}
+                </button>
+              </li>
+            )
+          })}
         </ul>
         {filtered.length > MAX_VISIBLE && (
           <p className="p-2 text-center text-xs text-muted-foreground">
@@ -164,7 +191,7 @@ function WhatsAppList({ onChoose }: { onChoose: (name: string, number: string) =
   )
 }
 
-function ManualForm({ onChoose }: { onChoose: (name: string, number: string) => void }) {
+function ManualForm({ onChoose, selected }: { onChoose: Choose; selected: ReadonlySet<string> }) {
   const [name, setName] = useState('')
   const [local, setLocal] = useState('')
   const [countryCode, setCountryCode] = useState(() => detectCountry().code)
@@ -180,7 +207,12 @@ function ManualForm({ onChoose }: { onChoose: (name: string, number: string) => 
       setError('Revisa el nombre y el número.')
       return
     }
-    onChoose(name.trim(), `${country.dialCode}${digits}`)
+    const number = `${country.dialCode}${digits}`
+    if (selected.has(recipientKey({ type: 'contact', id: number }))) {
+      setError('Ese número ya está en la lista.')
+      return
+    }
+    onChoose({ type: 'contact', id: number, name: name.trim() })
   }
 
   return (
@@ -189,23 +221,28 @@ function ManualForm({ onChoose }: { onChoose: (name: string, number: string) => 
         <section aria-label="Recientes" className="space-y-1.5">
           <p className="text-xs font-medium text-muted-foreground">Recientes</p>
           <ul className="max-h-32 overflow-y-auto rounded-2xl bg-tile p-1.5">
-            {recent.map((c) => (
-              <li key={c.number}>
-                <button
-                  type="button"
-                  onClick={() => onChoose(c.name, c.number)}
-                  className="flex w-full items-center gap-3 rounded-xl px-2.5 py-1.5 text-left hover:bg-card focus-visible:bg-card focus-visible:outline-none"
-                >
-                  <ContactAvatar name={c.name} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{c.name}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {formatPhone(c.number)}
+            {recent.map((c) => {
+              const added = selected.has(recipientKey({ type: 'contact', id: c.number }))
+              return (
+                <li key={c.number}>
+                  <button
+                    type="button"
+                    disabled={added}
+                    onClick={() => onChoose({ type: 'contact', id: c.number, name: c.name })}
+                    className={ROW}
+                  >
+                    <ContactAvatar name={c.name} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">{c.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {formatPhone(c.number)}
+                      </span>
                     </span>
-                  </span>
-                </button>
-              </li>
-            ))}
+                    {added && <AddedBadge />}
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         </section>
       )}
@@ -262,6 +299,166 @@ function ManualForm({ onChoose }: { onChoose: (name: string, number: string) => 
         </Button>
       </form>
     </div>
+  )
+}
+
+const ROW =
+  'flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-card focus-visible:bg-card focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent'
+
+function AddedBadge() {
+  return (
+    <span className="shrink-0 rounded-full bg-tile px-2 py-0.5 text-xs font-medium text-muted-foreground">
+      Añadido
+    </span>
+  )
+}
+
+const GROUPS_KEY = ['wa-groups'] as const
+
+function GroupsList({ onChoose, selected }: { onChoose: Choose; selected: ReadonlySet<string> }) {
+  const qc = useQueryClient()
+  const [query, setQuery] = useState('')
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshFailed, setRefreshFailed] = useState(false)
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: GROUPS_KEY,
+    queryFn: () => getWhatsAppGroups(false),
+    // El servidor cachea 10 min (consultar los grupos le toma ~10 s a WhatsApp).
+    staleTime: 10 * 60_000,
+    retry: false,
+  })
+
+  const refresh = async () => {
+    setRefreshing(true)
+    setRefreshFailed(false)
+    try {
+      qc.setQueryData(GROUPS_KEY, await getWhatsAppGroups(true))
+    } catch {
+      setRefreshFailed(true)
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    const list = data ?? []
+    return q ? list.filter((g) => g.name.toLowerCase().includes(q)) : list
+  }, [data, query])
+
+  const busy = isLoading || refreshing
+  const reason = error instanceof GroupsError ? error.reason : null
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Buscar grupo"
+            className="h-10 rounded-full pl-9"
+            aria-label="Buscar grupo"
+          />
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-10 shrink-0 rounded-full"
+          aria-label="Actualizar grupos"
+          disabled={busy}
+          onClick={refresh}
+        >
+          <RefreshCwIcon className={cn(refreshing && 'animate-spin')} />
+        </Button>
+      </div>
+
+      <div className="h-72 overflow-y-auto rounded-2xl bg-tile p-1.5">
+        {busy && (
+          <div className="space-y-2 p-1" role="status">
+            <p className="px-1 text-xs text-muted-foreground">
+              Cargando tus grupos… puede tardar unos segundos.
+            </p>
+            {Array.from({ length: 4 }, (_, i) => (
+              <Skeleton key={i} className="h-12 w-full rounded-xl" />
+            ))}
+          </div>
+        )}
+        {!busy && isError && (
+          <div className="grid h-full place-items-center p-4 text-center text-sm text-muted-foreground">
+            <div className="space-y-2">
+              <p>
+                {reason === 'disconnected'
+                  ? 'WhatsApp no está conectado. Vuelve a vincularlo para ver tus grupos.'
+                  : reason === 'syncing'
+                    ? 'WhatsApp aún está sincronizando tus grupos. Inténtalo en un momento.'
+                    : 'No se pudieron cargar los grupos.'}
+              </p>
+              <Button variant="outline" size="sm" onClick={() => refetch()}>
+                Reintentar
+              </Button>
+            </div>
+          </div>
+        )}
+        {!busy && refreshFailed && !isError && (
+          <p role="alert" className="p-2 text-center text-xs text-destructive">
+            No se pudo actualizar la lista. Se muestra la anterior.
+          </p>
+        )}
+        {!busy && !isError && filtered.length === 0 && (
+          <p className="grid h-full place-items-center p-4 text-center text-sm text-muted-foreground">
+            {data?.length
+              ? 'Ningún grupo coincide con tu búsqueda.'
+              : 'No encontramos grupos donde puedas escribir.'}
+          </p>
+        )}
+        {!busy && !isError && (
+          <ul>
+            {filtered.map((g) => {
+              const added = selected.has(recipientKey({ type: 'group', id: g.id }))
+              return (
+                <li key={g.id}>
+                  <button
+                    type="button"
+                    disabled={added}
+                    onClick={() => onChoose({ type: 'group', id: g.id, name: g.name })}
+                    className={ROW}
+                  >
+                    <GroupAvatar />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">{g.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {g.size} {g.size === 1 ? 'miembro' : 'miembros'}
+                      </span>
+                    </span>
+                    {added && <AddedBadge />}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Solo aparecen los grupos donde puedes escribir (se ocultan los de «solo administradores»).
+      </p>
+    </div>
+  )
+}
+
+export function GroupAvatar({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        'grid size-9 shrink-0 place-items-center rounded-full bg-card text-muted-foreground ring-1 ring-border',
+        className,
+      )}
+      aria-hidden
+    >
+      <UsersIcon className="size-4" />
+    </span>
   )
 }
 

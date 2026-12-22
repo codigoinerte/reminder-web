@@ -20,8 +20,14 @@ ejecuta el scheduler que los envía.
   por recordatorio, textos distintos por hora y variantes del mensaje.
 - **Filtros** Hoy, Próximos, Todos y Pausados, con contadores y el estado de
   cada envío (programado, enviado, falló, pausado).
-- **Contactos**: se eligen de la instancia de WhatsApp (`/whatsapp/contacts`) o
-  se escriben a mano, con selector de país.
+- **Destinatarios**: hasta `MAX_RECIPIENTS` por recordatorio (lo define el
+  servidor, por defecto 5; la web lo lee de `/schedules/limits`). Pueden ser
+  contactos de WhatsApp (`/whatsapp/contacts`), números escritos a mano (con
+  selector de país) o **grupos** donde puedes escribir (`/whatsapp/groups`; los
+  «solo administradores» no aparecen). El servidor reparte el mismo mensaje en
+  unos 5 minutos. `{nombre}` se reemplaza por el primer nombre solo en las
+  personas marcadas como «usar su nombre». Cada tarjeta muestra cuántos se
+  enviaron en el último ciclo y qué destinatarios fallaron.
 - **Ajustes**: estado de WhatsApp, modo claro u oscuro, cerrar sesión,
   desvincular WhatsApp y eliminar la cuenta.
 - **Responsive**: en escritorio, barra lateral y pestañas; en móvil, barra

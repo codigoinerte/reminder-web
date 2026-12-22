@@ -7,6 +7,7 @@ import {
   describeNext,
   emptyForm,
   filterByTab,
+  formFromSchedule,
   nextOccurrence,
   STATUS_META,
   validTime,
@@ -116,8 +117,7 @@ describe('buildInput', () => {
       ...f,
       title: '  Tomar medicina ',
       message: ' Hola ',
-      contactName: 'Mamá',
-      contactNumber: '51999111222',
+      recipients: [{ type: 'contact', id: '51999111222', name: 'Mamá', personalize: false }],
       repeatType: 'daily',
       date: new Date(2026, 11, 22),
       times: [{ id: 'x', time: '10:00', message: '' }],
@@ -128,7 +128,7 @@ describe('buildInput', () => {
   it('exige título, mensaje, destinatario y al menos una hora', () => {
     expect(buildInput(valid({ title: ' ' }))).toEqual({ error: 'El título es obligatorio.' })
     expect(buildInput(valid({ message: '' }))).toEqual({ error: 'El mensaje es obligatorio.' })
-    expect(buildInput(valid({ contactNumber: '' }))).toEqual({ error: 'Elige un destinatario.' })
+    expect(buildInput(valid({ recipients: [] }))).toEqual({ error: 'Elige al menos un destinatario.' })
     expect(buildInput(valid({ times: [] }))).toEqual({ error: 'Añade al menos una hora.' })
   })
 
@@ -199,3 +199,82 @@ describe('utilidades', () => {
     ])
   })
 })
+
+describe('buildInput: varios destinatarios', () => {
+  const person = (n: number, over = {}) => ({
+    type: 'contact' as const,
+    id: `5199911122${n}`,
+    name: `Persona ${n}`,
+    personalize: false,
+    ...over,
+  })
+  const group = { type: 'group' as const, id: '120363000000000001@g.us', name: 'Familia', personalize: false }
+  const form = (recipients: ScheduleForm['recipients']): ScheduleForm => ({
+    ...emptyForm(),
+    title: 'T',
+    message: 'Hola {nombre}',
+    recipients,
+    repeatType: 'daily',
+    date: new Date(2026, 11, 22),
+    times: [{ id: 'x', time: '10:00', message: '' }],
+  })
+  const ok = (r: ReturnType<typeof buildInput>) => {
+    if ('error' in r) throw new Error(r.error)
+    return r.input
+  }
+
+  it('envía la lista completa y el primero también como contactName/contactNumber', () => {
+    const input = ok(buildInput(form([person(1, { personalize: true }), group])))
+    expect(input.recipients).toEqual([
+      { type: 'contact', id: '51999111221', name: 'Persona 1', personalize: true },
+      { type: 'group', id: '120363000000000001@g.us', name: 'Familia', personalize: false },
+    ])
+    expect(input.contactNumber).toBe('51999111221')
+    expect(input.contactName).toBe('Persona 1')
+  })
+
+  it('un grupo nunca se personaliza, aunque el formulario lo diga', () => {
+    const input = ok(buildInput(form([{ ...group, personalize: true }])))
+    expect(input.recipients![0].personalize).toBe(false)
+  })
+
+  it('respeta el máximo del servidor (por defecto 5)', () => {
+    const six = [1, 2, 3, 4, 5, 6].map((n) => person(n))
+    expect(buildInput(form(six.slice(0, 5)))).toHaveProperty('input')
+    expect(buildInput(form(six))).toEqual({ error: 'Máximo 5 destinatarios por recordatorio.' })
+    expect(buildInput(form(six.slice(0, 3)), 2)).toEqual({ error: 'Máximo 2 destinatarios por recordatorio.' })
+    expect(buildInput(form(six), 8)).toHaveProperty('input')
+  })
+
+  it('rechaza repetidos (misma persona o mismo grupo)', () => {
+    expect(buildInput(form([person(1), person(1)]))).toEqual({ error: 'Hay destinatarios repetidos.' })
+    expect(buildInput(form([group, { ...group }]))).toEqual({ error: 'Hay destinatarios repetidos.' })
+  })
+
+  it('una persona y un grupo con el mismo id no chocan (clave = tipo + id)', () => {
+    expect(buildInput(form([person(1), { ...person(1), type: 'group' as const }]))).toHaveProperty('input')
+  })
+})
+
+describe('formFromSchedule: destinatarios', () => {
+  it('toma la lista del servidor y conserva el resultado del último envío', () => {
+    const s = makeSchedule({
+      recipients: [
+        { type: 'contact', id: '51999111222', name: 'Ana', personalize: true, lastDelivery: { status: 'sent', error: null, at: '2026-12-21T15:00:00Z' } },
+        { type: 'group', id: '120363000000000001@g.us', name: 'Familia', personalize: false, lastDelivery: null },
+      ],
+    })
+    const f = formFromSchedule(s)
+    expect(f.recipients.map((r) => [r.type, r.name, r.personalize])).toEqual([
+      ['contact', 'Ana', true],
+      ['group', 'Familia', false],
+    ])
+    expect(f.recipients[0].lastDelivery?.status).toBe('sent')
+  })
+
+  it('con un servidor antiguo (sin recipients) arma uno solo desde contactNumber', () => {
+    const f = formFromSchedule(makeSchedule({ recipients: undefined, contactName: 'Mamá', contactNumber: '51999111222' }))
+    expect(f.recipients).toEqual([{ type: 'contact', id: '51999111222', name: 'Mamá', personalize: false }])
+  })
+})
+

@@ -28,12 +28,39 @@ export type ScheduleTime = {
   message: string | null;
 };
 
+export type RecipientKind = 'contact' | 'group'
+
+export type DeliveryStatus = 'pending' | 'sending' | 'sent' | 'failed' | 'skipped' | 'canceled'
+
+/** Resultado del último envío a un destinatario. */
+export type LastDelivery = {
+  status: DeliveryStatus
+  error: string | null
+  at: string
+}
+
+/** Destinatario de un recordatorio: una persona o un grupo de WhatsApp. */
+export type Recipient = {
+  type: RecipientKind
+  /** Persona: número con código de país (51999…). Grupo: JID (…@g.us). */
+  id: string
+  name: string
+  /** Si true, `{nombre}` del mensaje se reemplaza por su primer nombre. */
+  personalize: boolean
+  lastDelivery?: LastDelivery | null
+}
+
+/** Destinatario en el payload de creación/edición. */
+export type RecipientInput = Pick<Recipient, 'type' | 'id' | 'name' | 'personalize'>
+
 export type Schedule = {
   id: string;
   title: string;
   message: string;
   contactName: string;
   contactNumber: string; // formato: 51999999999 (sin + ni espacios)
+  /** Todos los destinatarios (el primero coincide con contactName/contactNumber). */
+  recipients?: Recipient[]
   /** ISO 8601. Fecha ancla / de inicio (y hora exacta en el caso 'once'). */
   scheduleDate: string;
   repeatType: RepeatType;
@@ -65,6 +92,8 @@ export type ScheduleInput = {
   message: string;
   contactName: string;
   contactNumber: string;
+  /** Lista completa de destinatarios (personas y grupos). */
+  recipients?: RecipientInput[]
   scheduleDate: string;
   repeatType: RepeatType;
   enabled: boolean;
@@ -86,6 +115,13 @@ export type WhatsAppStatus = {
   phone: string | null;
   state: ConnectionState;
 };
+
+/** Grupo de WhatsApp donde el usuario puede escribir. */
+export type WhatsAppGroup = {
+  id: string
+  name: string
+  size: number
+}
 
 /** Contacto guardado localmente como referente. */
 export type Contact = {

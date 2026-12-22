@@ -5,8 +5,10 @@ import {
   PlayIcon,
   RepeatIcon,
 } from 'lucide-react'
+import { GroupAvatar } from '@/components/ContactPicker'
 import { Button } from '@/components/ui/button'
 import { formatPhone, formatUtcTime, initials, WEEKDAY_SHORT } from '@/lib/format'
+import { recipientLabel, recipientsOf, summarizeDeliveries } from '@/lib/recipients'
 import {
   describeNext,
   localWeekDays,
@@ -37,6 +39,16 @@ export function ScheduleCard({ item, toggling, onEdit, onToggle }: Props) {
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map((t) => formatUtcTime(t.hour, t.minute))
 
+  const recipients = recipientsOf(s)
+  const first = recipients[0]
+  // Una persona sin nombre se titula «Sin nombre» y su número queda debajo (como antes).
+  const firstLabel = first?.name.trim() || (first?.type === 'group' ? 'Grupo sin nombre' : 'Sin nombre')
+  const others = recipients.slice(1)
+  const delivery = summarizeDeliveries(recipients)
+  const failures = recipients.filter(
+    (r) => r.lastDelivery?.status === 'failed' || r.lastDelivery?.status === 'skipped',
+  )
+
   const days = localWeekDays(s)
   const repeat =
     s.repeatType === 'custom' && days.length > 0
@@ -51,15 +63,25 @@ export function ScheduleCard({ item, toggling, onEdit, onToggle }: Props) {
       )}
     >
       <header className="flex items-center gap-3 border-b border-border pb-3">
-        <span
-          className="grid size-9 shrink-0 place-items-center rounded-full bg-tile text-xs font-semibold"
-          aria-hidden
-        >
-          {initials(s.contactName || s.contactNumber)}
-        </span>
+        {first?.type === 'group' ? (
+          <GroupAvatar className="bg-tile ring-0" />
+        ) : (
+          <span
+            className="grid size-9 shrink-0 place-items-center rounded-full bg-tile text-xs font-semibold"
+            aria-hidden
+          >
+            {initials(first?.name.trim() || s.contactNumber)}
+          </span>
+        )}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{s.contactName || 'Sin nombre'}</p>
-          <p className="truncate text-xs text-muted-foreground">{formatPhone(s.contactNumber)}</p>
+          <p className="truncate text-sm font-medium">{firstLabel}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {others.length > 0
+              ? `+${others.length} más: ${others.map(recipientLabel).join(', ')}`
+              : first?.type === 'group'
+                ? 'Grupo de WhatsApp'
+                : formatPhone(first?.id ?? s.contactNumber)}
+          </p>
         </div>
         <span
           className={cn(
@@ -84,6 +106,21 @@ export function ScheduleCard({ item, toggling, onEdit, onToggle }: Props) {
         <h3 className="truncate text-base font-semibold">{s.title}</h3>
         <p className="line-clamp-2 text-sm text-muted-foreground">{s.message}</p>
       </div>
+
+      {delivery.any && (recipients.length > 1 || failures.length > 0) && (
+        <div className="space-y-1 text-xs" aria-label="Último envío">
+          <p className={cn(failures.length > 0 ? 'text-destructive' : 'text-muted-foreground')}>
+            Último envío: {delivery.sent} de {recipients.length} enviados
+            {delivery.failed > 0 && ` · ${delivery.failed} con error`}
+            {delivery.pending > 0 && ` · ${delivery.pending} en espera`}
+          </p>
+          {failures.slice(0, 3).map((r) => (
+            <p key={`${r.type}:${r.id}`} className="truncate text-destructive">
+              {recipientLabel(r)}: {r.lastDelivery?.error ?? 'No se pudo enviar'}
+            </p>
+          ))}
+        </div>
+      )}
 
       <ul className="flex flex-wrap gap-1.5" aria-label="Horas de envío">
         {times.map((t, i) => (

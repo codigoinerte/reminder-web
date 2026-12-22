@@ -11,7 +11,14 @@
  */
 import { formatTime, isSameDay, pad2 } from './format'
 import { LIMITS } from './limits'
-import type { RepeatType, Schedule, ScheduleInput, ScheduleStatus } from './types'
+import { recipientKey, recipientsOf, toInput } from './recipients'
+import type {
+  Recipient,
+  RepeatType,
+  Schedule,
+  ScheduleInput,
+  ScheduleStatus,
+} from './types'
 
 const DAY_MS = 86_400_000
 
@@ -190,8 +197,8 @@ export type TimeSlotForm = {
 export type ScheduleForm = {
   title: string
   message: string
-  contactName: string
-  contactNumber: string
+  /** Personas y grupos a los que se envía (≥1, hasta el máximo del servidor). */
+  recipients: Recipient[]
   /** Día local elegido (medianoche local). */
   date: Date
   times: TimeSlotForm[]
@@ -213,8 +220,7 @@ export function emptyForm(): ScheduleForm {
   return {
     title: '',
     message: '',
-    contactName: '',
-    contactNumber: '',
+    recipients: [],
     date: startOfLocalDay(d),
     times: [{ id: newSlotId(), time: `${pad2(d.getHours())}:${pad2(d.getMinutes())}`, message: '' }],
     repeatType: 'once',
@@ -246,8 +252,7 @@ export function formFromSchedule(s: Schedule): ScheduleForm {
   return {
     title: s.title,
     message: s.message,
-    contactName: s.contactName,
-    contactNumber: s.contactNumber,
+    recipients: recipientsOf(s).map((r) => ({ ...r })),
     date: startOfLocalDay(first),
     times: times.map((t, i) => ({
       id: t.id,
@@ -273,7 +278,10 @@ export function validTime(time: string): boolean {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(time)
 }
 
-export function buildInput(f: ScheduleForm): { input: ScheduleInput } | { error: string } {
+export function buildInput(
+  f: ScheduleForm,
+  maxRecipients: number = LIMITS.recipients,
+): { input: ScheduleInput } | { error: string } {
   if (!f.title.trim()) return { error: 'El título es obligatorio.' }
   if (!f.message.trim()) return { error: 'El mensaje es obligatorio.' }
   if (f.title.trim().length > LIMITS.title) {
@@ -289,7 +297,13 @@ export function buildInput(f: ScheduleForm): { input: ScheduleInput } | { error:
   if (f.variants.filter((v) => v.trim()).length > LIMITS.variants) {
     return { error: `Máximo ${LIMITS.variants} variantes del mensaje.` }
   }
-  if (!f.contactNumber) return { error: 'Elige un destinatario.' }
+  if (f.recipients.length === 0) return { error: 'Elige al menos un destinatario.' }
+  if (f.recipients.length > maxRecipients) {
+    return { error: `Máximo ${maxRecipients} destinatarios por recordatorio.` }
+  }
+  if (new Set(f.recipients.map(recipientKey)).size !== f.recipients.length) {
+    return { error: 'Hay destinatarios repetidos.' }
+  }
   if (f.times.length === 0) return { error: 'Añade al menos una hora.' }
   if (f.times.some((t) => !validTime(t.time))) return { error: 'Revisa las horas: alguna no es válida.' }
   if (f.repeatType === 'custom' && f.weekDays.length === 0) {
@@ -322,8 +336,10 @@ export function buildInput(f: ScheduleForm): { input: ScheduleInput } | { error:
     input: {
       title: f.title.trim(),
       message: f.message.trim(),
-      contactName: f.contactName.trim(),
-      contactNumber: f.contactNumber,
+      // El primero va también como contactName/contactNumber (compatibilidad con el servidor).
+      contactName: f.recipients[0].name.trim(),
+      contactNumber: f.recipients[0].id,
+      recipients: f.recipients.map(toInput),
       scheduleDate: anchor.toISOString(),
       repeatType: f.repeatType,
       enabled: f.enabled,

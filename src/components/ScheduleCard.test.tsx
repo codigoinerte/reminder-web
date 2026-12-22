@@ -83,4 +83,55 @@ describe('ScheduleCard', () => {
     setup(makeSchedule({ repeatType: 'custom', weekDays: [1, 3] }))
     expect(screen.getByText('Lun · Mié')).toBeInTheDocument()
   })
+
+  describe('varios destinatarios', () => {
+    const when = '2026-12-21T15:00:00Z'
+    const people = (extra: object[] = []) =>
+      makeSchedule({
+        contactName: 'Ana',
+        recipients: [
+          { type: 'contact', id: '51999111222', name: 'Ana', personalize: false },
+          { type: 'contact', id: '51988777666', name: 'Luis', personalize: false },
+          { type: 'group', id: '120363000000000001@g.us', name: 'Familia', personalize: false },
+          ...(extra as never[]),
+        ],
+      })
+
+    it('muestra al primero y «+N más» con los nombres', () => {
+      setup(people())
+      expect(screen.getByText('Ana')).toBeInTheDocument()
+      expect(screen.getByText('+2 más: Luis, Familia')).toBeInTheDocument()
+    })
+
+    it('un grupo se muestra como grupo, sin número', () => {
+      setup(makeSchedule({ recipients: [{ type: 'group', id: '120363000000000001@g.us', name: 'Familia', personalize: false }] }))
+      expect(screen.getByText('Familia')).toBeInTheDocument()
+      expect(screen.getByText('Grupo de WhatsApp')).toBeInTheDocument()
+    })
+
+    it('resume el último envío y detalla los que fallaron', () => {
+      const s = people()
+      s.recipients![0].lastDelivery = { status: 'sent', error: null, at: when }
+      s.recipients![1].lastDelivery = { status: 'failed', error: 'El número no tiene WhatsApp', at: when }
+      s.recipients![2].lastDelivery = { status: 'sent', error: null, at: when }
+      setup(s)
+      expect(screen.getByText(/2 de 3 enviados · 1 con error/)).toBeInTheDocument()
+      expect(screen.getByText('Luis: El número no tiene WhatsApp')).toBeInTheDocument()
+    })
+
+    it('un recordatorio de una sola persona sin problemas no muestra el resumen', () => {
+      const s = makeSchedule()
+      s.recipients = [{ type: 'contact', id: '51999111222', name: 'Mamá', personalize: false, lastDelivery: { status: 'sent', error: null, at: when } }]
+      setup(s)
+      expect(screen.queryByText(/Último envío/)).not.toBeInTheDocument()
+    })
+
+    it('pero si esa única persona falló, se avisa', () => {
+      const s = makeSchedule()
+      s.recipients = [{ type: 'contact', id: '51999111222', name: 'Mamá', personalize: false, lastDelivery: { status: 'failed', error: 'WhatsApp desconectado', at: when } }]
+      setup(s)
+      expect(screen.getByText(/0 de 1 enviados · 1 con error/)).toBeInTheDocument()
+      expect(screen.getByText('Mamá: WhatsApp desconectado')).toBeInTheDocument()
+    })
+  })
 })

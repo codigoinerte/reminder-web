@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, authLogin } from './api'
+import { ApiError, authLogin, getLimits, getWhatsAppGroups, GroupsError } from './api'
 
 function respond(status: number, body: unknown, headers: Record<string, string> = {}) {
   vi.stubGlobal(
     'fetch',
-    vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status, headers })),
+    vi.fn().mockImplementation(async () => new Response(JSON.stringify(body), { status, headers })),
   )
 }
 
@@ -34,3 +34,33 @@ describe('request (errores de la API)', () => {
     expect(err.retryAfter).toBeUndefined()
   })
 })
+
+describe('grupos y límites', () => {
+  it('devuelve la lista y pide refresh solo cuando se indica', async () => {
+    respond(200, { groups: [{ id: '1@g.us', name: 'Familia', size: 3 }] })
+    expect(await getWhatsAppGroups()).toEqual([{ id: '1@g.us', name: 'Familia', size: 3 }])
+    expect(String(vi.mocked(fetch).mock.calls[0][0])).toMatch(/\/whatsapp\/groups$/)
+    await getWhatsAppGroups(true)
+    expect(String(vi.mocked(fetch).mock.calls[1][0])).toMatch(/\/whatsapp\/groups\?refresh=1$/)
+  })
+
+  it('409 = WhatsApp desconectado y 503 = sincronizando (errores con motivo)', async () => {
+    respond(409, { error: 'WhatsApp no está conectado', groups: [] })
+    expect(await getWhatsAppGroups().catch((e) => e)).toMatchObject({ reason: 'disconnected' })
+    respond(503, { error: 'sincronizando', groups: [] })
+    const err = await getWhatsAppGroups().catch((e) => e)
+    expect(err).toBeInstanceOf(GroupsError)
+    expect(err.reason).toBe('syncing')
+  })
+
+  it('otros fallos siguen siendo ApiError normales', async () => {
+    respond(500, { error: 'boom' })
+    expect(await getWhatsAppGroups().catch((e) => e)).toBeInstanceOf(ApiError)
+  })
+
+  it('getLimits lee el máximo de destinatarios', async () => {
+    respond(200, { maxRecipients: 7 })
+    expect(await getLimits()).toEqual({ maxRecipients: 7 })
+  })
+})
+
