@@ -99,6 +99,12 @@ export function Documents() {
           </Button>
         </div>
       ))}
+      {data?.documents.some((d) => d.ownChat) && (
+        <p className="px-5 py-3 text-sm text-muted-foreground">
+          En tu propio chat, empieza la pregunta con /chat (o abre una conversación con /startai). Sin eso, la IA no
+          contesta.
+        </p>
+      )}
       {data && (
         <div className="flex flex-wrap items-center gap-3 px-5 py-4">
           <p className="flex-1 text-sm text-muted-foreground">

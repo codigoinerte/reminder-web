@@ -125,6 +125,7 @@ describe('Documentos PDF', () => {
     await user.click(await screen.findByRole('switch', { name: 'Usar Precios.pdf en mi chat' }))
     expect(m.setDocumentOwnChat).toHaveBeenCalledWith('d1', true)
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Usar Precios.pdf en mi chat' })).toBeChecked())
+    expect(screen.getByText(/empieza la pregunta con \/chat/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Eliminar Precios.pdf' }))
     expect(m.deleteDocument).not.toHaveBeenCalled()
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Eliminar' }))
