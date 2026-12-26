@@ -73,7 +73,7 @@ function Content({ state, aiEnabled, apply }: { state: GroupsState; aiEnabled: b
           <p className="text-sm font-medium">Contestar en los grupos que elijas</p>
           <p className="text-sm text-muted-foreground">
             {aiEnabled
-              ? 'Solo a mensajes que empiecen con /chat. Los demás no se leen, no se guardan ni llegan a la IA.'
+              ? 'Solo a mensajes que empiecen con /chat. Los demás se descartan: no se guardan ni llegan a la IA.'
               : 'Primero enciende el asistente IA.'}
           </p>
         </div>
@@ -188,7 +188,7 @@ function GroupEditor({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{isNew ? 'Agregar grupo' : 'Editar grupo'}</DialogTitle>
           <DialogDescription>Para preguntar, el mensaje debe empezar con /chat.</DialogDescription>

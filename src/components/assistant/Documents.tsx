@@ -163,7 +163,7 @@ export function DocumentPicker({ value, onChange }: { value: string[]; onChange:
   const { data } = useDocuments()
   if (!data) return null
   return (
-    <fieldset className="space-y-2">
+    <fieldset className="min-w-0 space-y-2">
       <legend className="mb-1.5 text-sm font-medium">PDF que puede usar (hasta {data.maxLinked})</legend>
       {data.documents.length === 0 && (
         <p className="text-sm text-muted-foreground">Aún no has subido ninguno. Se agregan en «Documentos PDF».</p>

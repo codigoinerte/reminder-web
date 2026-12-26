@@ -266,7 +266,7 @@ function ContactEditor({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{isNew ? 'Agregar contacto' : 'Editar contacto'}</DialogTitle>
           <DialogDescription>{formatPhone(phone)}</DialogDescription>
