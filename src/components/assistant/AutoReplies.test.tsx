@@ -93,6 +93,14 @@ describe('AutoReplies', () => {
     expect(await screen.findByRole('button', { name: 'Editar Ana' })).toBeInTheDocument()
   })
 
+  it('avisa si hay contactos pero están apagadas, y solo entonces', async () => {
+    const user = renderIt({ ...base, consentRequired: false, contacts: [ana] })
+    m.setAutoEnabled.mockResolvedValue({ ...base, enabled: true, consentRequired: false, contacts: [ana] })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Están apagadas')
+    await user.click(await theSwitch())
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+  })
+
   it('horario: exige un día y avisa si termina al día siguiente', async () => {
     const user = renderIt({ ...base, contacts: [ana] })
     m.saveAutoContact.mockResolvedValue(base)

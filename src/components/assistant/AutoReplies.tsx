@@ -1,6 +1,6 @@
 /** Respuestas automáticas: a qué contactos se les contesta, cómo y a qué horas. */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { PlusIcon, UsersRoundIcon } from 'lucide-react'
+import { PlusIcon, TriangleAlertIcon, UsersRoundIcon } from 'lucide-react'
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { ContactPicker } from '@/components/ContactPicker'
@@ -101,6 +101,13 @@ function Content({ state, aiEnabled, apply }: { state: AutoState; aiEnabled: boo
         />
       </div>
 
+      {!state.enabled && aiEnabled && state.contacts.length > 0 && (
+        <p role="alert" className="flex gap-2 px-5 py-3 text-sm text-warning">
+          <TriangleAlertIcon className="size-4 shrink-0" />
+          Están apagadas: no se le contesta a nadie. Enciende el interruptor de arriba para empezar.
+        </p>
+      )}
+
       {state.contacts.map((c) => (
         <ContactRow
           key={c.phone}
@@ -162,7 +169,7 @@ function Content({ state, aiEnabled, apply }: { state: AutoState; aiEnabled: boo
           busy={busy}
           onClose={() => setEditing(null)}
           onSave={async (value) => {
-            if (await run(() => api.saveAutoContact(editing.phone, value), 'Contacto guardado')) setEditing(null)
+            if (await run(() => api.saveAutoContact(editing.phone, value), state.enabled ? 'Contacto guardado' : 'Contacto guardado. Falta encender las respuestas automáticas')) setEditing(null)
           }}
           onDelete={async () => {
             if (await run(() => api.deleteAutoContact(editing.phone), 'Contacto quitado')) setEditing(null)
@@ -266,7 +273,7 @@ function ContactEditor({
             <legend className="mb-1.5 text-sm font-medium">Cómo responder</legend>
             {(
               [
-                ['away', 'Aviso fijo', 'Envía siempre el mismo texto, sin IA. No se repite a la misma persona en 4 horas.'],
+                ['away', 'Aviso fijo', 'Cuando te escriba, recibe siempre el mismo texto, sin IA. No se repite a la misma persona en 4 horas.'],
                 ['ai', 'Con IA', 'La IA conversa usando solo la información que escribas aquí.'],
               ] as const
             ).map(([mode, title, hint]) => (
