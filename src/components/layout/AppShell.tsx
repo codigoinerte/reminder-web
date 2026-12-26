@@ -3,6 +3,7 @@ import {
   LogOutIcon,
   PlusIcon,
   SettingsIcon,
+  SparklesIcon,
 } from 'lucide-react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthContext'
@@ -26,11 +27,13 @@ import { useConnection } from '@/whatsapp/ConnectionContext'
 
 const NAV = [
   { to: '/', label: 'Recordatorios', icon: CalendarClockIcon, end: true },
+  { to: '/asistente', label: 'Asistente IA', icon: SparklesIcon, end: false },
   { to: '/ajustes', label: 'Ajustes', icon: SettingsIcon, end: false },
 ]
 
 const TITLES: Record<string, string> = {
   '/': 'Recordatorios',
+  '/asistente': 'Asistente IA',
   '/ajustes': 'Ajustes',
 }
 
@@ -177,6 +180,9 @@ function Header({ title }: { title: string }) {
               <DropdownMenuLabel>{formatPhone(phone ?? '')}</DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => navigate('/asistente')}>
+              <SparklesIcon /> Asistente IA
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => navigate('/ajustes')}>
               <SettingsIcon /> Ajustes
             </DropdownMenuItem>

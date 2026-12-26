@@ -24,7 +24,7 @@ const SECTIONS: Block[] = [
   {
     title: '1. Qué es este servicio',
     paragraphs: [
-      'Recordatorios · WhatsApp Scheduler te permite programar mensajes de WhatsApp que se envían desde tu propia cuenta, vinculada como dispositivo. No está afiliado, patrocinado ni respaldado por WhatsApp ni por Meta.',
+      'Recordatorios · WhatsApp Scheduler te permite programar mensajes de WhatsApp que se envían desde tu propia cuenta, vinculada como dispositivo. De forma opcional, también puedes conectar un asistente de inteligencia artificial (IA) con tu propia clave de un proveedor externo. No está afiliado, patrocinado ni respaldado por WhatsApp ni por Meta.',
     ],
   },
   {
@@ -35,30 +35,42 @@ const SECTIONS: Block[] = [
       'Los datos de la sesión de WhatsApp que vinculas, necesarios para enviar mensajes en tu nombre.',
       'Tus recordatorios: título, mensaje y variantes, fechas, horas, repetición y destinatarios (nombre y número, o el grupo).',
       'El resultado de cada envío (enviado, fallido y el motivo). Este historial se borra solo a los 30 días.',
+      'Si usas el asistente IA: tu configuración, tu API key (cifrada; solo se muestran sus últimos 4 caracteres), cuántas consultas haces y, mientras el chat con la IA está abierto, esa conversación (cifrada). La conversación se borra con /endai o tras 30 minutos sin actividad.',
       'En tu navegador se guardan tu sesión, tus contactos recientes y tu aceptación de estos términos.',
     ],
   },
   {
     title: '3. Datos que no guarda',
     paragraphs: [
-      'El servicio no almacena tus chats, ni los mensajes que recibes, ni una copia de tu lista de contactos o de grupos. Esas listas se consultan en tu WhatsApp solo cuando abres el selector de destinatarios y se conservan en memoria unos minutos. Los mensajes que programas sí se guardan hasta que los elimines o borres tu cuenta.',
+      'El servicio no almacena tus chats (salvo la conversación temporal con la IA descrita arriba), ni los mensajes que recibes, ni una copia de tu lista de contactos o de grupos. Esas listas se consultan en tu WhatsApp solo cuando abres el selector de destinatarios y se conservan en memoria unos minutos. Los mensajes que programas sí se guardan hasta que los elimines o borres tu cuenta.',
+      'Si enciendes el asistente IA, el servidor recibe un aviso de cada mensaje nuevo de tu WhatsApp para detectar tus comandos. Solo atiende los de tu propio chat; los demás los descarta al instante, sin guardarlos ni enviarlos a la IA.',
     ],
   },
   {
     title: '4. Para qué se usan tus datos',
     paragraphs: [
-      'Únicamente para darte el servicio: enviar tus recordatorios, mostrarte su estado y proteger tu cuenta (por ejemplo, limitando los intentos de acceso). No se venden, no se usan para publicidad y no se comparten con terceros, salvo lo imprescindible para operar: WhatsApp, que procesa los mensajes que se envían, y los proveedores donde está alojado el servicio.',
+      'Únicamente para darte el servicio: enviar tus recordatorios, mostrarte su estado y proteger tu cuenta (por ejemplo, limitando los intentos de acceso). No se venden, no se usan para publicidad y no se comparten con terceros, salvo lo imprescindible para operar: WhatsApp, que procesa los mensajes que se envían, los proveedores donde está alojado el servicio y, solo si lo enciendes, el proveedor de IA que elijas.',
     ],
   },
   {
-    title: '5. Eliminar tu cuenta y tus datos',
+    title: '5. Asistente IA (opcional)',
+    paragraphs: ['Está apagado hasta que lo enciendas y aceptes sus condiciones. Al usarlo:'],
+    items: [
+      'Lo que escribes a la IA y los mensajes que cites se envían al proveedor que elijas (OpenRouter, OpenAI, Google o Anthropic), que los trata según sus propias condiciones. No envíes datos sensibles ni de otras personas sin su permiso.',
+      'El costo de las consultas lo cobra ese proveedor en tu cuenta.',
+      'Las respuestas pueden ser incorrectas o estar desactualizadas. No las uses como asesoría médica, legal o financiera.',
+      'Usar automatizaciones puede aumentar el riesgo de que WhatsApp restrinja tu número. Lo usas bajo tu responsabilidad.',
+    ],
+  },
+  {
+    title: '6. Eliminar tu cuenta y tus datos',
     paragraphs: [
-      'Puedes hacerlo cuando quieras en Ajustes → Eliminar cuenta. Se borran de forma definitiva tu sesión de WhatsApp vinculada, tus recordatorios, sus destinatarios, el historial de envíos y los datos de tu cuenta (número y contraseña). No se puede deshacer.',
+      'Puedes hacerlo cuando quieras en Ajustes → Eliminar cuenta. Se borran de forma definitiva tu sesión de WhatsApp vinculada, tus recordatorios, sus destinatarios, el historial de envíos, todo lo del asistente IA (incluidas tus API keys) y los datos de tu cuenta (número y contraseña). No se puede deshacer.',
       'Los mensajes que ya se enviaron permanecen en los chats de quienes los recibieron: están en WhatsApp y fuera del control del servicio. «Cerrar sesión» y «Desconectar WhatsApp» no borran tus datos; solo cierran la sesión o desvinculan WhatsApp.',
     ],
   },
   {
-    title: '6. Política de uso',
+    title: '7. Política de uso',
     paragraphs: [
       'Eres el único responsable del uso que hagas del servicio y del contenido de tus mensajes. Te pedimos usarlo de forma moderada y solo para escribir a personas y grupos que conoces y que esperan tus mensajes. No está permitido:',
     ],
@@ -74,13 +86,13 @@ const SECTIONS: Block[] = [
     ],
   },
   {
-    title: '7. Disponibilidad',
+    title: '8. Disponibilidad',
     paragraphs: [
       'El servicio se ofrece «tal cual», sin garantía de entrega ni de disponibilidad continua. Un mensaje puede retrasarse o no enviarse; por ejemplo, si tu WhatsApp se desconecta, los mensajes esperan y, si pasan más de 2 horas, se omiten. No lo uses como único aviso para algo urgente, médico o crítico.',
     ],
   },
   {
-    title: '8. Cambios en estos términos',
+    title: '9. Cambios en estos términos',
     paragraphs: [
       'Pueden actualizarse. Si cambian de forma importante, se te pedirá aceptarlos de nuevo. Si tienes dudas sobre tus datos, consulta con la persona que administra este servicio.',
     ],

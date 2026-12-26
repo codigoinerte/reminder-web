@@ -3,6 +3,7 @@
  * La web nunca habla con Evolution: todo pasa por el backend.
  */
 import { API_BASE_URL } from '@/config'
+import type { AiPreferences, AiProviderId, AiState } from './ai'
 import { parseRetryAfter } from './retry'
 import type {
   ConnectionState,
@@ -233,3 +234,40 @@ export const logoutWhatsApp = () =>
 
 export const deleteAccount = () =>
   request<void>('/whatsapp/account', { method: 'DELETE' })
+
+// ---- Asistente IA ----
+
+/** El proveedor puede tardar: el servidor espera hasta 60 s. */
+const AI_TIMEOUT_MS = 65_000
+
+const put = (body: unknown): RequestInit => ({ method: 'PUT', body: JSON.stringify(body) })
+
+/** null = este servidor no tiene el asistente activado (sus rutas no existen). */
+export async function getAiState(): Promise<AiState | null> {
+  try {
+    return await request<AiState>('/ai/settings')
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null
+    throw e
+  }
+}
+
+export const saveAiPreferences = (p: AiPreferences) => request<AiState>('/ai/settings', put(p))
+
+export const setAiEnabled = (enabled: boolean, consentVersion?: string) =>
+  request<AiState>('/ai/enabled', put({ enabled, consentVersion }), 20_000)
+
+export const setAiActive = (provider: AiProviderId) => request<AiState>('/ai/active', put({ provider }))
+
+/** Sin `apiKey` solo cambia el modelo y conserva la clave guardada. */
+export const saveAiProvider = (provider: AiProviderId, data: { apiKey?: string; model: string }) =>
+  request<AiState>(`/ai/providers/${provider}`, put(data))
+
+export const deleteAiProvider = (provider: AiProviderId) =>
+  request<AiState>(`/ai/providers/${provider}`, { method: 'DELETE' })
+
+export const testAiProvider = (provider: AiProviderId) =>
+  request<{ ok: boolean }>(`/ai/providers/${provider}/test`, { method: 'POST' }, AI_TIMEOUT_MS)
+
+export const listAiModels = (provider: AiProviderId) =>
+  request<{ models: string[] }>(`/ai/providers/${provider}/models`, {}, AI_TIMEOUT_MS)

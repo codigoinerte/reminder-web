@@ -4,11 +4,13 @@ import {
   LogOutIcon,
   MoonIcon,
   PhoneIcon,
+  SparklesIcon,
   Trash2Icon,
   UnplugIcon,
 } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth } from '@/auth/AuthContext'
 import {
@@ -36,6 +38,7 @@ export function SettingsPage() {
   const { phone, signOut } = useAuth()
   const { state, refresh } = useConnection()
   const { resolvedTheme, setTheme } = useTheme()
+  const navigate = useNavigate()
   const [confirm, setConfirm] = useState<Confirm>(null)
   const [termsOpen, setTermsOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -77,6 +80,15 @@ export function SettingsPage() {
           </Row>
           <Row icon={<GlobeIcon />} label="Zona horaria">
             <span className="text-sm text-muted-foreground">{getDeviceTimezone()}</span>
+          </Row>
+        </Section>
+
+        {/* En móvil no cabe en la barra inferior: se llega desde aquí o desde el menú del usuario. */}
+        <Section title="Asistente IA">
+          <Row icon={<SparklesIcon />} label="IA en tu propio chat">
+            <Button variant="secondary" className="rounded-full" onClick={() => navigate('/asistente')}>
+              Configurar
+            </Button>
           </Row>
         </Section>
 

@@ -5,6 +5,7 @@ import { useAuth } from '@/auth/AuthContext'
 import { AppShell } from '@/components/layout/AppShell'
 import { TermsGate } from '@/components/Terms'
 import { acceptTerms, hasAcceptedTerms } from '@/lib/terms'
+import { AssistantPage } from '@/pages/AssistantPage'
 import { EntryPage } from '@/pages/EntryPage'
 import { SchedulesPage } from '@/pages/SchedulesPage'
 import { SettingsPage } from '@/pages/SettingsPage'
@@ -49,6 +50,7 @@ export default function App() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<SchedulesPage />} />
+        <Route path="asistente" element={<AssistantPage />} />
         <Route path="ajustes" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

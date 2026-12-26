@@ -4,6 +4,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { TermsContent, TermsGate } from './Terms'
 
 describe('TermsContent', () => {
+  it('explica el asistente IA: a dónde van los mensajes, costos, errores y riesgo de bloqueo', () => {
+    render(<TermsContent />)
+    expect(screen.getByRole('heading', { name: /Asistente IA/ })).toBeInTheDocument()
+    for (const t of [/se envían al proveedor que elijas/, /API key \(cifrada/, /30 minutos sin actividad/, /lo cobra ese proveedor/, /pueden ser incorrectas/, /restrinja tu número/, /aviso de cada mensaje nuevo/]) {
+      expect(screen.getByText(t)).toBeInTheDocument()
+    }
+  })
+
   it('cubre datos, eliminación de cuenta y política de uso', () => {
     render(<TermsContent />)
     for (const t of [

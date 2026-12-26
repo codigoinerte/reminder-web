@@ -109,6 +109,17 @@ src/
 └── test/          configuración y datos de ejemplo para las pruebas
 ```
 
+## Asistente IA
+
+`/asistente` configura la IA que responde en el propio chat de WhatsApp del usuario: proveedor, API
+key, modelo, instrucciones y límites. La clave solo viaja al guardarla: no se vuelve a mostrar ni
+queda en `localStorage` o en la caché. Si el servidor no tiene la función activada (`404` en
+`/ai/settings`), la página lo indica. Estado, decisiones y pendientes: `docs/ASISTENTE_IA.md` del
+[backend](https://github.com/codigoinerte/Reminder-App-Backend).
+
+Si cambia qué datos se tratan, actualiza `Terms.tsx`, `TERMS_VERSION`, el texto `AI_CONSENT` y
+`AI_CONSENT_VERSION` (backend).
+
 ## Seguridad
 
 La protección real (validación, consultas parametrizadas, límite de intentos) vive en
