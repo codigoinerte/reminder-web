@@ -7,7 +7,7 @@ describe('TermsContent', () => {
   it('explica el asistente IA: a dónde van los mensajes, costos, errores y riesgo de bloqueo', () => {
     render(<TermsContent />)
     expect(screen.getByRole('heading', { name: /Asistente IA/ })).toBeInTheDocument()
-    for (const t of [/se envían al proveedor que elijas/, /API key \(cifrada/, /30 minutos sin actividad/, /lo cobra ese proveedor/, /pueden ser incorrectas/, /restrinja tu número/, /aviso de cada mensaje nuevo/]) {
+    for (const t of [/se envían al proveedor que elijas/, /API key \(cifrada/, /30 minutos sin actividad/, /lo cobra ese proveedor/, /pueden ser incorrectas/, /restrinja tu número/, /aviso de cada mensaje nuevo/, /hasta 24 horas/, /en tu nombre, sin que los revises/]) {
       expect(screen.getByText(t)).toBeInTheDocument()
     }
   })

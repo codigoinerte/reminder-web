@@ -3,7 +3,7 @@
  * La web nunca habla con Evolution: todo pasa por el backend.
  */
 import { API_BASE_URL } from '@/config'
-import type { AiPreferences, AiProviderId, AiState } from './ai'
+import type { AiPreferences, AiProviderId, AiState, AutoContactInput, AutoState } from './ai'
 import { parseRetryAfter } from './retry'
 import type {
   ConnectionState,
@@ -271,3 +271,20 @@ export const testAiProvider = (provider: AiProviderId) =>
 
 export const listAiModels = (provider: AiProviderId) =>
   request<{ models: string[] }>(`/ai/providers/${provider}/models`, {}, AI_TIMEOUT_MS)
+
+export const getAutoState = () => request<AutoState>('/ai/auto')
+
+export const setAutoEnabled = (enabled: boolean, consentVersion?: string) =>
+  request<AutoState>('/ai/auto', put({ enabled, consentVersion }))
+
+export const saveAutoPreferences = (p: { pauseMinutes: number; dailyLimit: number }) =>
+  request<AutoState>('/ai/auto/settings', put(p))
+
+export const saveAutoContact = (phone: string, c: AutoContactInput) =>
+  request<AutoState>(`/ai/auto/contacts/${encodeURIComponent(phone)}`, put(c))
+
+export const deleteAutoContact = (phone: string) =>
+  request<AutoState>(`/ai/auto/contacts/${encodeURIComponent(phone)}`, { method: 'DELETE' })
+
+export const resumeAutoContact = (phone: string) =>
+  request<AutoState>(`/ai/auto/contacts/${encodeURIComponent(phone)}/resume`, { method: 'POST' })

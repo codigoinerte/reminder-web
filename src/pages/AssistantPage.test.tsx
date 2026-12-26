@@ -17,6 +17,7 @@ vi.mock('@/lib/api', async (importOriginal) => ({
   deleteAiProvider: vi.fn(),
   testAiProvider: vi.fn(),
   listAiModels: vi.fn(),
+  getAutoState: vi.fn(() => new Promise(() => {})), // se prueba en AutoReplies.test.tsx
 }))
 const m = vi.mocked(api)
 

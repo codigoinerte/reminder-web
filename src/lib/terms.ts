@@ -2,7 +2,7 @@
  * Aceptación de los términos y condiciones. Solo vive en el navegador (no hay backend para
  * esto): se guarda la versión aceptada, así que al cambiar `TERMS_VERSION` se vuelve a pedir.
  */
-export const TERMS_VERSION = '2026-12-26'
+export const TERMS_VERSION = '2026-12-26.2'
 export const TERMS_UPDATED = '26 de diciembre de 2026'
 
 const KEY = 'terms_accepted_version'

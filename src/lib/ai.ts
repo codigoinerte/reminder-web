@@ -30,7 +30,7 @@ export const AI_LIMITS = { instructions: 2000, hourly: 60, daily: 500, apiKey: 4
 /** Lo que se acepta al encender la IA. Si cambia, subir AI_CONSENT_VERSION en el backend. */
 export const AI_CONSENT = [
   'Lo que escribas a la IA, y los mensajes que cites, se envían al proveedor que elijas (OpenRouter, OpenAI, Google o Anthropic), que los trata según sus propias condiciones. No envíes datos sensibles.',
-  'Para detectar tus comandos, el servidor recibe un aviso de cada mensaje nuevo de tu WhatsApp. Solo atiende los de tu propio chat; los demás los descarta al instante, sin guardarlos ni enviarlos a la IA.',
+  'Para detectar tus comandos, el servidor recibe un aviso de cada mensaje nuevo de tu WhatsApp. Solo atiende los de tu propio chat y, si activas las respuestas automáticas, los de los contactos que elijas; los demás los descarta al instante, sin guardarlos ni enviarlos a la IA.',
   'El costo de las consultas se cobra en tu cuenta del proveedor.',
   'La IA puede equivocarse: verifica lo importante.',
   'WhatsApp puede restringir números que usan automatizaciones. Ese riesgo es tuyo.',
@@ -41,5 +41,61 @@ export const AI_COMMANDS = [
   ['/endai', 'Lo cierra y borra la conversación'],
   ['/chat <pregunta>', 'Una sola pregunta, sin iniciar el chat'],
   ['/config', 'Muestra el estado y cambia de proveedor'],
+  ['/config auto off', 'Apaga las respuestas automáticas (on: las enciende)'],
   ['/ayuda', 'Lista los comandos'],
 ] as const
+
+// ---- Respuestas automáticas a contactos ----
+
+/** Días como en JavaScript: 0 = domingo. */
+export type AutoSchedule = { days: number[]; from: string; to: string }
+
+export type AutoContactInput = {
+  name: string
+  /** away = aviso fijo, sin IA. ai = responde la IA usando `text` como información. */
+  mode: 'away' | 'ai'
+  text: string
+  enabled: boolean
+  /** null = a cualquier hora. */
+  schedule: AutoSchedule | null
+}
+export type AutoContact = AutoContactInput & { phone: string; pausedUntil: string | null }
+
+export type AutoState = {
+  enabled: boolean
+  consentRequired: boolean
+  consentVersion: string
+  pauseMinutes: number
+  dailyLimit: number
+  usedToday: number
+  maxContacts: number
+  contacts: AutoContact[]
+}
+
+export const AUTO_LIMITS = { away: 1000, ai: 4000, name: 100, pauseMin: 5, pauseMax: 1440, daily: 500 } as const
+
+/** Lo que se acepta al encenderlas. Si cambia, subir AUTO_CONSENT_VERSION en el backend. */
+export const AUTO_CONSENT = [
+  'Se enviarán mensajes desde tu WhatsApp, sin que los revises, a los contactos que agregues.',
+  'En el modo IA, lo que esos contactos te escriban se envía a tu proveedor de IA. Avísales y pide su permiso cuando corresponda.',
+  'La conversación se guarda cifrada hasta 24 horas, para que la IA la recuerde, y se borra si respondes tú.',
+  'La IA puede equivocarse o decir algo que no querías. No escribas en la información nada que no le dirías a ese contacto.',
+  'WhatsApp puede restringir números que usan automatizaciones, y aquí el riesgo es mayor. Ese riesgo es tuyo.',
+]
+
+/** De lunes a domingo, con su número de JavaScript. */
+export const WEEK = [
+  [1, 'Lu', 'Lunes'],
+  [2, 'Ma', 'Martes'],
+  [3, 'Mi', 'Miércoles'],
+  [4, 'Ju', 'Jueves'],
+  [5, 'Vi', 'Viernes'],
+  [6, 'Sá', 'Sábado'],
+  [0, 'Do', 'Domingo'],
+] as const
+
+export function describeSchedule(s: AutoSchedule | null): string {
+  if (!s) return 'A cualquier hora'
+  const days = s.days.length === 7 ? 'Todos los días' : WEEK.filter(([d]) => s.days.includes(d)).map(([, short]) => short).join(', ')
+  return `${days}, ${s.from} a ${s.to}`
+}

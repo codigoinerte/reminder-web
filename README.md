@@ -114,7 +114,8 @@ src/
 `/asistente` configura la IA que responde en el propio chat de WhatsApp del usuario: proveedor, API
 key, modelo, instrucciones y límites. La clave solo viaja al guardarla: no se vuelve a mostrar ni
 queda en `localStorage` o en la caché. Si el servidor no tiene la función activada (`404` en
-`/ai/settings`), la página lo indica. Estado, decisiones y pendientes: `docs/ASISTENTE_IA.md` del
+`/ai/settings`), la página lo indica.
+Ahí mismo se configuran las respuestas automáticas a contactos (`src/components/assistant`). Estado, decisiones y pendientes: `docs/ASISTENTE_IA.md` del
 [backend](https://github.com/codigoinerte/Reminder-App-Backend).
 
 Si cambia qué datos se tratan, actualiza `Terms.tsx`, `TERMS_VERSION`, el texto `AI_CONSENT` y

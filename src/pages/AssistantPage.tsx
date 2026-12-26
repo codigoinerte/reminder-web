@@ -2,16 +2,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2Icon, SparklesIcon, TriangleAlertIcon } from 'lucide-react'
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
+import { AutoReplies } from '@/components/assistant/AutoReplies'
+import { errorText, inRange } from '@/components/assistant/form'
+import { ConsentDialog, Section } from '@/components/assistant/shared'
 import { PasswordInput } from '@/components/PasswordInput'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -27,8 +22,6 @@ import {
 import * as api from '@/lib/api'
 
 const KEY = ['ai'] as const
-const errorText = (e: unknown) =>
-  e instanceof api.ApiError && e.status !== 0 ? e.message : 'No se pudo conectar. Inténtalo de nuevo.'
 
 export function AssistantPage() {
   const { data, isPending, isError, refetch } = useQuery({ queryKey: KEY, queryFn: api.getAiState })
@@ -70,6 +63,7 @@ function Panel({ state }: { state: AiState }) {
         ))}
       </Section>
       <Preferences state={state} apply={apply} />
+      <AutoReplies aiEnabled={state.enabled} />
       <Section title="Comandos en tu propio chat de WhatsApp">
         <dl className="space-y-2 p-5 text-sm">
           {AI_COMMANDS.map(([command, text]) => (
@@ -130,7 +124,7 @@ function EnableCard({ state, apply }: CardProps) {
       {state.enabled && !state.webhookOk && (
         <p role="alert" className="flex gap-2 px-5 py-3 text-sm text-warning">
           <TriangleAlertIcon className="size-4 shrink-0" />
-          Todavía no se pudo conectar con tu WhatsApp. Se reintenta solo cada 10 minutos.
+          Todavía no se pudo conectar con tu WhatsApp. Se reintenta solo en unos segundos.
         </p>
       )}
       {state.enabled && !state.provider && (
@@ -140,63 +134,16 @@ function EnableCard({ state, apply }: CardProps) {
         </p>
       )}
       <ConsentDialog
+        title="Antes de encender la IA"
+        description="Lee qué pasa con tus mensajes."
+        items={AI_CONSENT}
+        accept="Lo entiendo y acepto usar la IA bajo mi responsabilidad."
         open={consentOpen}
         onOpenChange={setConsentOpen}
         busy={busy}
         onAccept={() => void change(true, state.consentVersion)}
       />
     </Section>
-  )
-}
-
-function ConsentDialog({
-  open,
-  onOpenChange,
-  busy,
-  onAccept,
-}: {
-  open: boolean
-  onOpenChange: (o: boolean) => void
-  busy: boolean
-  onAccept: () => void
-}) {
-  const [checked, setChecked] = useState(false)
-  const id = useId()
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        setChecked(false)
-        onOpenChange(o)
-      }}
-    >
-      <DialogContent className="max-h-[85dvh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Antes de encender la IA</DialogTitle>
-          <DialogDescription>Lee qué pasa con tus mensajes.</DialogDescription>
-        </DialogHeader>
-        <ul className="list-disc space-y-2 pl-5 text-sm">
-          {AI_CONSENT.map((t) => (
-            <li key={t}>{t}</li>
-          ))}
-        </ul>
-        <div className="flex items-start gap-2.5 text-sm">
-          <input
-            id={id}
-            type="checkbox"
-            className="mt-0.5 size-4 accent-primary"
-            checked={checked}
-            onChange={(e) => setChecked(e.target.checked)}
-          />
-          <label htmlFor={id}>Lo entiendo y acepto usar la IA bajo mi responsabilidad.</label>
-        </div>
-        <DialogFooter>
-          <Button className="rounded-full" disabled={!checked || busy} onClick={onAccept}>
-            Aceptar y encender
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }
 
@@ -359,8 +306,6 @@ function ProviderForm({ info, state, apply }: CardProps & { info: (typeof AI_PRO
   )
 }
 
-const inRange = (v: string, max: number) => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= max
-
 function Preferences({ state, apply }: CardProps) {
   const [instructions, setInstructions] = useState(state.instructions)
   const [hourly, setHourly] = useState(String(state.hourlyLimit))
@@ -429,15 +374,6 @@ function Preferences({ state, apply }: CardProps) {
         </Button>
       </form>
     </Section>
-  )
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="space-y-2.5">
-      <h2 className="px-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase">{title}</h2>
-      <div className="divide-y divide-border overflow-hidden rounded-3xl bg-card ring-1 ring-border">{children}</div>
-    </section>
   )
 }
 

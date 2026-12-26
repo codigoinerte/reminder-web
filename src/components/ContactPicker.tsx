@@ -37,6 +37,8 @@ type Props = {
   onSelect: (r: PickedRecipient) => void
   /** Claves (`tipo:id`) de los destinatarios ya añadidos: salen marcados y no se pueden repetir. */
   selected?: ReadonlySet<string>
+  /** Oculta los grupos: solo se puede elegir a una persona. */
+  contactsOnly?: boolean
 }
 
 type Choose = (r: PickedRecipient) => void
@@ -55,7 +57,7 @@ const COUNTRY_ITEMS = COUNTRIES.map((c) => ({
 
 const NONE: ReadonlySet<string> = new Set()
 
-export function ContactPicker({ open, onOpenChange, onSelect, selected = NONE }: Props) {
+export function ContactPicker({ open, onOpenChange, onSelect, selected = NONE, contactsOnly = false }: Props) {
   const choose: Choose = (r) => {
     if (r.type === 'contact') saveRecentContact({ name: r.name, number: r.id })
     onSelect(r)
@@ -66,23 +68,27 @@ export function ContactPicker({ open, onOpenChange, onSelect, selected = NONE }:
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Elegir destinatario</DialogTitle>
+          <DialogTitle>{contactsOnly ? 'Elegir contacto' : 'Elegir destinatario'}</DialogTitle>
           <DialogDescription>
-            Busca entre tus contactos y grupos de WhatsApp o escribe un número.
+            {contactsOnly
+              ? 'Busca entre tus contactos de WhatsApp o escribe un número.'
+              : 'Busca entre tus contactos y grupos de WhatsApp o escribe un número.'}
           </DialogDescription>
         </DialogHeader>
         <Tabs defaultValue="wa" className="min-w-0 gap-3">
-          <TabsList className="grid h-9 w-full grid-cols-3">
+          <TabsList className={cn('grid h-9 w-full', contactsOnly ? 'grid-cols-2' : 'grid-cols-3')}>
             <TabsTrigger value="wa">Contactos</TabsTrigger>
-            <TabsTrigger value="groups">Grupos</TabsTrigger>
+            {!contactsOnly && <TabsTrigger value="groups">Grupos</TabsTrigger>}
             <TabsTrigger value="manual">Manual</TabsTrigger>
           </TabsList>
           <TabsContent value="wa">
             <WhatsAppList onChoose={choose} selected={selected} />
           </TabsContent>
-          <TabsContent value="groups">
-            <GroupsList onChoose={choose} selected={selected} />
-          </TabsContent>
+          {!contactsOnly && (
+            <TabsContent value="groups">
+              <GroupsList onChoose={choose} selected={selected} />
+            </TabsContent>
+          )}
           <TabsContent value="manual">
             <ManualForm onChoose={choose} selected={selected} />
           </TabsContent>
