@@ -101,6 +101,18 @@ describe('AutoReplies', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
   })
 
+  it('avisa cuando se agotó el límite diario de la IA', async () => {
+    const user = renderIt({ ...base, enabled: true, usedToday: 1, dailyLimit: 1, contacts: [ana] })
+    m.saveAutoPreferences.mockResolvedValue({ ...base, enabled: true, usedToday: 1, dailyLimit: 50, contacts: [ana] })
+    expect(await screen.findByRole('alert')).toHaveTextContent('límite de hoy (1)')
+    const daily = screen.getByLabelText(/Máximo de respuestas/)
+    await user.clear(daily)
+    await user.type(daily, '50')
+    await user.click(screen.getByRole('button', { name: 'Guardar ajustes' }))
+    expect(m.saveAutoPreferences).toHaveBeenCalledWith({ pauseMinutes: 60, dailyLimit: 50 })
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+  })
+
   it('horario: exige un día y avisa si termina al día siguiente', async () => {
     const user = renderIt({ ...base, contacts: [ana] })
     m.saveAutoContact.mockResolvedValue(base)

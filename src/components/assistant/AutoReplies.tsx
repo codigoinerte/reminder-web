@@ -108,6 +108,13 @@ function Content({ state, aiEnabled, apply }: { state: AutoState; aiEnabled: boo
         </p>
       )}
 
+      {state.enabled && state.usedToday >= state.dailyLimit && state.contacts.some((c) => c.mode === 'ai') && (
+        <p role="alert" className="flex gap-2 px-5 py-3 text-sm text-warning">
+          <TriangleAlertIcon className="size-4 shrink-0" />
+          Llegaste al límite de hoy ({state.dailyLimit}): la IA ya no contesta a tus contactos. Puedes subirlo más abajo.
+        </p>
+      )}
+
       {state.contacts.map((c) => (
         <ContactRow
           key={c.phone}
@@ -428,10 +435,13 @@ function Preferences({
           <Input id={`${id}-p`} inputMode="numeric" value={pause} aria-invalid={!pauseOk} onChange={(e) => setPause(e.target.value)} />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor={`${id}-d`}>Respuestas con IA al día (1 a {AUTO_LIMITS.daily})</Label>
+          <Label htmlFor={`${id}-d`}>Máximo de respuestas con IA al día (1 a {AUTO_LIMITS.daily})</Label>
           <Input id={`${id}-d`} inputMode="numeric" value={daily} aria-invalid={!dailyOk} onChange={(e) => setDaily(e.target.value)} />
         </div>
       </div>
+      <p className="text-xs text-muted-foreground">
+        El máximo suma las respuestas a todos los contactos. Al llegar, la IA se calla hasta el día siguiente.
+      </p>
       <Button type="submit" variant="secondary" className="rounded-full" disabled={busy || !pauseOk || !dailyOk}>
         Guardar ajustes
       </Button>
