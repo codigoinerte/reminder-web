@@ -37,6 +37,8 @@ const SECTIONS: Block[] = [
       'El resultado de cada envío (enviado, fallido y el motivo). Este historial se borra solo a los 30 días.',
       'Si usas el asistente IA: tu configuración, tu API key (cifrada; solo se muestran sus últimos 4 caracteres), cuántas consultas haces y, mientras el chat con la IA está abierto, esa conversación (cifrada). La conversación se borra con /endai o tras 30 minutos sin actividad.',
       'Si usas las respuestas automáticas: el nombre y número de los contactos que elijas, el aviso o la información que escribas para cada uno, su horario y, en el modo IA, la conversación con ellos (cifrada) hasta 24 horas. Se borra antes si respondes tú, si las apagas o si quitas al contacto.',
+      'Si subes documentos PDF para la IA: su nombre y su texto (cifrado), hasta que los elimines. El archivo original no se conserva.',
+      'Si usas la IA en grupos: el nombre e identificador de los grupos que elijas y la información que escribas para cada uno. No se guardan los mensajes del grupo.',
       'En tu navegador se guardan tu sesión, tus contactos recientes y tu aceptación de estos términos.',
     ],
   },
@@ -44,7 +46,7 @@ const SECTIONS: Block[] = [
     title: '3. Datos que no guarda',
     paragraphs: [
       'El servicio no almacena tus chats (salvo las conversaciones temporales con la IA descritas arriba), ni los mensajes que recibes, ni una copia de tu lista de contactos o de grupos. Esas listas se consultan en tu WhatsApp solo cuando abres el selector de destinatarios y se conservan en memoria unos minutos. Los mensajes que programas sí se guardan hasta que los elimines o borres tu cuenta.',
-      'Si enciendes el asistente IA, el servidor recibe un aviso de cada mensaje nuevo de tu WhatsApp para detectar tus comandos. Solo atiende los de tu propio chat y, si activas las respuestas automáticas, los de los contactos que elijas; los demás los descarta al instante, sin guardarlos ni enviarlos a la IA.',
+      'Si enciendes el asistente IA, el servidor recibe un aviso de cada mensaje nuevo de tu WhatsApp para detectar tus comandos. Solo atiende los de tu propio chat y, si los activas, los de los contactos que elijas y las preguntas con /chat de los grupos que elijas; los demás los descarta al instante, sin guardarlos ni enviarlos a la IA.',
     ],
   },
   {
@@ -59,6 +61,8 @@ const SECTIONS: Block[] = [
     items: [
       'Lo que escribes a la IA y los mensajes que cites se envían al proveedor que elijas (OpenRouter, OpenAI, Google o Anthropic), que los trata según sus propias condiciones. No envíes datos sensibles ni de otras personas sin su permiso.',
       'Si activas las respuestas automáticas, se envían mensajes en tu nombre, sin que los revises, a los contactos que elijas. En el modo IA, lo que te escriban también se envía a ese proveedor: infórmales y pide su permiso cuando corresponda. Eres responsable de lo que se envíe.',
+      'Si activas la IA en un grupo, solo responde a mensajes que empiecen con /chat. Esa pregunta y el mensaje que cite se envían a ese proveedor, y la respuesta la ve todo el grupo: avisa a sus miembros y pide permiso cuando corresponda.',
+      'De los PDF que subas se envían a ese proveedor las partes relacionadas con cada pregunta, y solo donde tú los asignes. Sube únicamente documentos que tengas derecho a usar, y no asignes a un contacto o grupo nada que no compartirías con ellos.',
       'El costo de las consultas lo cobra ese proveedor en tu cuenta.',
       'Las respuestas pueden ser incorrectas o estar desactualizadas. No las uses como asesoría médica, legal o financiera.',
       'Usar automatizaciones puede aumentar el riesgo de que WhatsApp restrinja tu número. Lo usas bajo tu responsabilidad.',

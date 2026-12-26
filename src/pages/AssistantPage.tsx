@@ -3,7 +3,9 @@ import { Loader2Icon, SparklesIcon, TriangleAlertIcon } from 'lucide-react'
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { AutoReplies } from '@/components/assistant/AutoReplies'
+import { Documents } from '@/components/assistant/Documents'
 import { errorText, inRange } from '@/components/assistant/form'
+import { GroupReplies } from '@/components/assistant/GroupReplies'
 import { ConsentDialog, Section } from '@/components/assistant/shared'
 import { PasswordInput } from '@/components/PasswordInput'
 import { Button } from '@/components/ui/button'
@@ -63,7 +65,9 @@ function Panel({ state }: { state: AiState }) {
         ))}
       </Section>
       <Preferences state={state} apply={apply} />
+      <Documents />
       <AutoReplies aiEnabled={state.enabled} />
+      <GroupReplies aiEnabled={state.enabled} />
       <Section title="Comandos en tu propio chat de WhatsApp">
         <dl className="space-y-2 p-5 text-sm">
           {AI_COMMANDS.map(([command, text]) => (

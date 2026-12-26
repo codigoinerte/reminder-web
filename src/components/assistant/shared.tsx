@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Switch } from '@/components/ui/switch'
 
 export function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -15,6 +16,17 @@ export function Section({ title, children }: { title: string; children: React.Re
       <h2 className="px-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase">{title}</h2>
       <div className="divide-y divide-border overflow-hidden rounded-3xl bg-card ring-1 ring-border">{children}</div>
     </section>
+  )
+}
+
+export function Row({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className="flex-1 text-sm font-medium" aria-hidden>
+        {label}
+      </span>
+      <Switch aria-label={label} checked={checked} onCheckedChange={onChange} />
+    </div>
   )
 }
 

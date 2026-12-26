@@ -3,7 +3,16 @@
  * La web nunca habla con Evolution: todo pasa por el backend.
  */
 import { API_BASE_URL } from '@/config'
-import type { AiPreferences, AiProviderId, AiState, AutoContactInput, AutoState } from './ai'
+import type {
+  AiGroup,
+  AiPreferences,
+  AiProviderId,
+  AiState,
+  AutoContactInput,
+  AutoState,
+  DocumentsState,
+  GroupsState,
+} from './ai'
 import { parseRetryAfter } from './retry'
 import type {
   ConnectionState,
@@ -48,7 +57,7 @@ async function request<T>(
   }
   // Solo declaramos JSON si hay body: un body vacío con Content-Type JSON
   // hace que el backend responda 400 (entity.parse.failed).
-  if (options.body != null) headers['Content-Type'] = 'application/json'
+  if (options.body != null) headers['Content-Type'] ??= 'application/json'
   const wasAuthenticated = !!authToken
   if (authToken) headers.Authorization = `Bearer ${authToken}`
 
@@ -288,3 +297,30 @@ export const deleteAutoContact = (phone: string) =>
 
 export const resumeAutoContact = (phone: string) =>
   request<AutoState>(`/ai/auto/contacts/${encodeURIComponent(phone)}/resume`, { method: 'POST' })
+
+export const getGroupsState = () => request<GroupsState>('/ai/groups')
+
+export const setGroupsEnabled = (enabled: boolean, consentVersion?: string) =>
+  request<GroupsState>('/ai/groups', put({ enabled, consentVersion }))
+
+export const saveAiGroup = ({ groupId, ...g }: AiGroup) =>
+  request<GroupsState>(`/ai/groups/${encodeURIComponent(groupId)}`, put(g))
+
+export const deleteAiGroup = (groupId: string) =>
+  request<GroupsState>(`/ai/groups/${encodeURIComponent(groupId)}`, { method: 'DELETE' })
+
+export const getDocuments = () => request<DocumentsState>('/ai/documents')
+
+/** Subir y leer un PDF grande puede tardar con una conexión lenta. */
+export const uploadDocument = (file: File) =>
+  request<DocumentsState>(
+    `/ai/documents?name=${encodeURIComponent(file.name.slice(0, 200))}`,
+    { method: 'POST', body: file, headers: { 'Content-Type': 'application/pdf' } },
+    120_000,
+  )
+
+export const setDocumentOwnChat = (id: string, ownChat: boolean) =>
+  request<DocumentsState>(`/ai/documents/${encodeURIComponent(id)}`, put({ ownChat }))
+
+export const deleteDocument = (id: string) =>
+  request<DocumentsState>(`/ai/documents/${encodeURIComponent(id)}`, { method: 'DELETE' })

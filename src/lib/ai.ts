@@ -30,7 +30,7 @@ export const AI_LIMITS = { instructions: 2000, hourly: 60, daily: 500, apiKey: 4
 /** Lo que se acepta al encender la IA. Si cambia, subir AI_CONSENT_VERSION en el backend. */
 export const AI_CONSENT = [
   'Lo que escribas a la IA, y los mensajes que cites, se envían al proveedor que elijas (OpenRouter, OpenAI, Google o Anthropic), que los trata según sus propias condiciones. No envíes datos sensibles.',
-  'Para detectar tus comandos, el servidor recibe un aviso de cada mensaje nuevo de tu WhatsApp. Solo atiende los de tu propio chat y, si activas las respuestas automáticas, los de los contactos que elijas; los demás los descarta al instante, sin guardarlos ni enviarlos a la IA.',
+  'Para detectar tus comandos, el servidor recibe un aviso de cada mensaje nuevo de tu WhatsApp. Solo atiende los de tu propio chat y, si los activas, los de los contactos que elijas y las preguntas con /chat de los grupos que elijas; los demás los descarta al instante, sin guardarlos ni enviarlos a la IA.',
   'El costo de las consultas se cobra en tu cuenta del proveedor.',
   'La IA puede equivocarse: verifica lo importante.',
   'WhatsApp puede restringir números que usan automatizaciones. Ese riesgo es tuyo.',
@@ -42,6 +42,7 @@ export const AI_COMMANDS = [
   ['/chat <pregunta>', 'Una sola pregunta, sin iniciar el chat'],
   ['/config', 'Muestra el estado y cambia de proveedor'],
   ['/config auto off', 'Apaga las respuestas automáticas (on: las enciende)'],
+  ['/config grupos off', 'Apaga la IA en los grupos (on: la enciende)'],
   ['/ayuda', 'Lista los comandos'],
 ] as const
 
@@ -58,6 +59,8 @@ export type AutoContactInput = {
   enabled: boolean
   /** null = a cualquier hora. */
   schedule: AutoSchedule | null
+  /** PDF que la IA puede usar con este contacto. */
+  documentIds: string[]
 }
 export type AutoContact = AutoContactInput & { phone: string; pausedUntil: string | null }
 
@@ -81,6 +84,43 @@ export const AUTO_CONSENT = [
   'La conversación se guarda cifrada hasta 24 horas, para que la IA la recuerde, y se borra si respondes tú.',
   'La IA puede equivocarse o decir algo que no querías. No escribas en la información nada que no le dirías a ese contacto.',
   'WhatsApp puede restringir números que usan automatizaciones, y aquí el riesgo es mayor. Ese riesgo es tuyo.',
+]
+
+// ---- PDF ----
+
+export type AiDocument = { id: string; name: string; pages: number; ownChat: boolean; createdAt: string }
+export type DocumentsState = { maxDocuments: number; maxLinked: number; documents: AiDocument[] }
+
+export const PDF_MAX_BYTES = 10 * 1024 * 1024
+
+// ---- IA en grupos ----
+
+export type AiGroup = {
+  groupId: string
+  name: string
+  /** me = solo el usuario puede preguntar. members = cualquiera del grupo. */
+  who: 'me' | 'members'
+  text: string
+  enabled: boolean
+  documentIds: string[]
+}
+export type GroupsState = {
+  enabled: boolean
+  consentRequired: boolean
+  consentVersion: string
+  maxGroups: number
+  groups: AiGroup[]
+}
+
+export const GROUP_TEXT_MAX = 4000
+
+/** Lo que se acepta al encenderlos. Si cambia, subir GROUPS_CONSENT_VERSION en el backend. */
+export const GROUPS_CONSENT = [
+  'La IA responderá desde tu WhatsApp, a la vista de todo el grupo y sin que lo revises.',
+  'Solo atiende mensajes que empiecen con /chat. Esa pregunta, y el mensaje que cite, se envían a tu proveedor de IA. Avisa al grupo y pide permiso cuando corresponda.',
+  'Si permites que pregunte cualquier miembro, las consultas se cobran en tu cuenta del proveedor.',
+  'La IA puede equivocarse o decir algo que no querías. No escribas en la información, ni pongas en los PDF, nada que no compartirías con el grupo.',
+  'WhatsApp puede restringir números que usan automatizaciones. Ese riesgo es tuyo.',
 ]
 
 /** De lunes a domingo, con su número de JavaScript. */

@@ -15,6 +15,7 @@ vi.mock('@/lib/api', async (importOriginal) => ({
   saveAutoContact: vi.fn(),
   deleteAutoContact: vi.fn(),
   resumeAutoContact: vi.fn(),
+  getDocuments: vi.fn(async () => ({ maxDocuments: 20, maxLinked: 5, documents: [] })),
   getWhatsAppContacts: vi.fn(async () => [{ number: '51999111222', name: 'Ana' }]),
 }))
 const m = vi.mocked(api)
@@ -27,6 +28,7 @@ const ana: AutoContact = {
   enabled: true,
   schedule: null,
   pausedUntil: null,
+  documentIds: [],
 }
 const base: AutoState = {
   enabled: false,
@@ -88,7 +90,7 @@ describe('AutoReplies', () => {
     await user.type(screen.getByLabelText('Aviso'), 'Estoy de viaje')
     await user.click(screen.getByRole('button', { name: 'Guardar contacto' }))
     expect(m.saveAutoContact).toHaveBeenCalledWith('51999111222', {
-      name: 'Ana', mode: 'away', text: 'Estoy de viaje', enabled: true, schedule: null,
+      name: 'Ana', mode: 'away', text: 'Estoy de viaje', enabled: true, schedule: null, documentIds: [],
     })
     expect(await screen.findByRole('button', { name: 'Editar Ana' })).toBeInTheDocument()
   })

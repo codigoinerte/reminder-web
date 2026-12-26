@@ -23,8 +23,9 @@ import * as api from '@/lib/api'
 import { formatPhone } from '@/lib/format'
 import { recipientKey } from '@/lib/recipients'
 import { cn } from '@/lib/utils'
+import { DocumentPicker } from './Documents'
 import { errorText, inRange } from './form'
-import { ConsentDialog, Section } from './shared'
+import { ConsentDialog, Row, Section } from './shared'
 
 const KEY = ['ai', 'auto'] as const
 
@@ -165,7 +166,7 @@ function Content({ state, aiEnabled, apply }: { state: AutoState; aiEnabled: boo
           setEditing({
             phone: r.id,
             isNew: true,
-            value: { name: r.name.slice(0, AUTO_LIMITS.name), mode: 'away', text: '', enabled: true, schedule: null },
+            value: { name: r.name.slice(0, AUTO_LIMITS.name), mode: 'away', text: '', enabled: true, schedule: null, documentIds: [] },
           })
         }
       />
@@ -320,6 +321,7 @@ function ContactEditor({
               </p>
             )}
           </div>
+          {v.mode === 'ai' && <DocumentPicker value={v.documentIds} onChange={(documentIds) => set({ documentIds })} />}
 
           <div className="space-y-3">
             <Row label="Solo en un horario" checked={!!v.schedule} onChange={(on) => set({ schedule: on ? { days: [1, 2, 3, 4, 5], from: '18:00', to: '08:00' } : null })} />
@@ -345,17 +347,6 @@ function ContactEditor({
         </form>
       </DialogContent>
     </Dialog>
-  )
-}
-
-function Row({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <div className="flex items-center gap-3">
-      <span className="flex-1 text-sm font-medium" aria-hidden>
-        {label}
-      </span>
-      <Switch aria-label={label} checked={checked} onCheckedChange={onChange} />
-    </div>
   )
 }
 
@@ -440,7 +431,7 @@ function Preferences({
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
-        El máximo suma las respuestas a todos los contactos. Al llegar, la IA se calla hasta el día siguiente.
+        El máximo suma las respuestas a todos los contactos y grupos. Al llegar, la IA se calla hasta el día siguiente.
       </p>
       <Button type="submit" variant="secondary" className="rounded-full" disabled={busy || !pauseOk || !dailyOk}>
         Guardar ajustes

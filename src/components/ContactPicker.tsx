@@ -39,6 +39,8 @@ type Props = {
   selected?: ReadonlySet<string>
   /** Oculta los grupos: solo se puede elegir a una persona. */
   contactsOnly?: boolean
+  /** Muestra solo los grupos. */
+  groupsOnly?: boolean
 }
 
 type Choose = (r: PickedRecipient) => void
@@ -57,7 +59,7 @@ const COUNTRY_ITEMS = COUNTRIES.map((c) => ({
 
 const NONE: ReadonlySet<string> = new Set()
 
-export function ContactPicker({ open, onOpenChange, onSelect, selected = NONE, contactsOnly = false }: Props) {
+export function ContactPicker({ open, onOpenChange, onSelect, selected = NONE, contactsOnly = false, groupsOnly = false }: Props) {
   const choose: Choose = (r) => {
     if (r.type === 'contact') saveRecentContact({ name: r.name, number: r.id })
     onSelect(r)
@@ -68,31 +70,37 @@ export function ContactPicker({ open, onOpenChange, onSelect, selected = NONE, c
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{contactsOnly ? 'Elegir contacto' : 'Elegir destinatario'}</DialogTitle>
+          <DialogTitle>{groupsOnly ? 'Elegir grupo' : contactsOnly ? 'Elegir contacto' : 'Elegir destinatario'}</DialogTitle>
           <DialogDescription>
-            {contactsOnly
-              ? 'Busca entre tus contactos de WhatsApp o escribe un número.'
-              : 'Busca entre tus contactos y grupos de WhatsApp o escribe un número.'}
+            {groupsOnly
+              ? 'Busca entre tus grupos de WhatsApp.'
+              : contactsOnly
+                ? 'Busca entre tus contactos de WhatsApp o escribe un número.'
+                : 'Busca entre tus contactos y grupos de WhatsApp o escribe un número.'}
           </DialogDescription>
         </DialogHeader>
-        <Tabs defaultValue="wa" className="min-w-0 gap-3">
-          <TabsList className={cn('grid h-9 w-full', contactsOnly ? 'grid-cols-2' : 'grid-cols-3')}>
-            <TabsTrigger value="wa">Contactos</TabsTrigger>
-            {!contactsOnly && <TabsTrigger value="groups">Grupos</TabsTrigger>}
-            <TabsTrigger value="manual">Manual</TabsTrigger>
-          </TabsList>
-          <TabsContent value="wa">
-            <WhatsAppList onChoose={choose} selected={selected} />
-          </TabsContent>
-          {!contactsOnly && (
-            <TabsContent value="groups">
-              <GroupsList onChoose={choose} selected={selected} />
+        {groupsOnly ? (
+          <GroupsList onChoose={choose} selected={selected} />
+        ) : (
+          <Tabs defaultValue="wa" className="min-w-0 gap-3">
+            <TabsList className={cn('grid h-9 w-full', contactsOnly ? 'grid-cols-2' : 'grid-cols-3')}>
+              <TabsTrigger value="wa">Contactos</TabsTrigger>
+              {!contactsOnly && <TabsTrigger value="groups">Grupos</TabsTrigger>}
+              <TabsTrigger value="manual">Manual</TabsTrigger>
+            </TabsList>
+            <TabsContent value="wa">
+              <WhatsAppList onChoose={choose} selected={selected} />
             </TabsContent>
-          )}
-          <TabsContent value="manual">
-            <ManualForm onChoose={choose} selected={selected} />
-          </TabsContent>
-        </Tabs>
+            {!contactsOnly && (
+              <TabsContent value="groups">
+                <GroupsList onChoose={choose} selected={selected} />
+              </TabsContent>
+            )}
+            <TabsContent value="manual">
+              <ManualForm onChoose={choose} selected={selected} />
+            </TabsContent>
+          </Tabs>
+        )}
       </DialogContent>
     </Dialog>
   )
